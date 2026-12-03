@@ -1,0 +1,155 @@
+export type ActivityType = "pushups" | "pullups" | "gym";
+
+export type FitnessGoal =
+  | "build_strength"
+  | "build_muscle"
+  | "lose_fat"
+  | "improve_endurance"
+  | "general_fitness";
+
+export type ExperienceLevel = "beginner" | "intermediate" | "advanced" | "elite";
+
+export interface HunterProfile {
+  id: string;
+  userId: string;
+  username: string;
+  avatarUrl: string | null;
+  bio: string;
+  age: number | null;
+  heightCm: number | null;
+  weightKg: number | null;
+  fitnessGoal: FitnessGoal | null;
+  experienceLevel: ExperienceLevel | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Workout {
+  id: string;
+  userId: string;
+  activityType: ActivityType;
+  exerciseName: string;
+  /** 0 for gym workouts. Always a positive integer otherwise. */
+  repetitions: number;
+  /** Local calendar date, YYYY-MM-DD. */
+  workoutDate: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkoutInput {
+  activityType: ActivityType;
+  exerciseName: string;
+  repetitions: number;
+  workoutDate: string;
+  notes: string;
+}
+
+export interface FitnessStats {
+  totalPushups: number;
+  totalPullups: number;
+  totalGymDays: number;
+  totalActiveDays: number;
+  currentStreak: number;
+  longestStreak: number;
+  totalWorkouts: number;
+  /** Sorted unique YYYY-MM-DD active dates. */
+  activeDates: string[];
+  /** Sorted unique YYYY-MM-DD gym dates. */
+  gymDates: string[];
+  lastActiveDate: string | null;
+  monthlyMaxActiveDays: number;
+}
+
+export interface RankHistoryEntry {
+  id: string;
+  userId: string;
+  previousRank: string;
+  previousSubrank: string;
+  newRank: string;
+  newSubrank: string;
+  previousStageIndex: number;
+  newStageIndex: number;
+  promotionDate: string;
+}
+
+export interface UserAchievement {
+  id: string;
+  userId: string;
+  achievementId: string;
+  unlockedAt: string;
+}
+
+export interface XpRecord {
+  id: string;
+  userId: string;
+  amount: number;
+  reason: string;
+  createdAt: string;
+}
+
+export interface UserSettings {
+  userId: string;
+  notificationsEnabled: boolean;
+  rankUpNotifications: boolean;
+  achievementNotifications: boolean;
+  streakNotifications: boolean;
+  weeklySummary: boolean;
+  updatedAt: string;
+}
+
+export interface HunterSnapshot {
+  profile: HunterProfile;
+  workouts: Workout[];
+  stats: FitnessStats;
+  rankHistory: RankHistoryEntry[];
+  userAchievements: UserAchievement[];
+  xpRecords: XpRecord[];
+  settings: UserSettings;
+}
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  createdAt: string;
+}
+
+export interface AuthSession {
+  user: SessionUser;
+}
+
+export interface RegisterInput {
+  email: string;
+  password: string;
+  username: string;
+}
+
+export interface ProfilePatch {
+  username?: string;
+  avatarUrl?: string | null;
+  bio?: string;
+  age?: number | null;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  fitnessGoal?: FitnessGoal | null;
+  experienceLevel?: ExperienceLevel | null;
+}
+
+export interface SettingsPatch {
+  notificationsEnabled?: boolean;
+  rankUpNotifications?: boolean;
+  achievementNotifications?: boolean;
+  streakNotifications?: boolean;
+  weeklySummary?: boolean;
+}
+
+export interface AppNotification {
+  id: string;
+  kind: "system" | "achievement" | "rank" | "streak" | "workout";
+  title: string;
+  message: string;
+  createdAt: string;
+  read: boolean;
+  href?: string;
+}
