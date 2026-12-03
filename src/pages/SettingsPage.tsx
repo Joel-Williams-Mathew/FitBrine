@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -15,6 +15,7 @@ import {
   Mail,
   ShieldAlert,
   ShieldCheck,
+  Upload,
   UserCog,
 } from "lucide-react";
 import { useHunter } from "@/context/HunterContext";
@@ -40,6 +41,7 @@ export function SettingsPage() {
     updateSettings,
     changePassword,
     exportData,
+    importData,
     signOut,
     busy,
     authBusy,
@@ -54,7 +56,9 @@ export function SettingsPage() {
   });
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   if (!snapshot) return null;
   const settings = snapshot.settings;
@@ -100,6 +104,40 @@ export function SettingsPage() {
       });
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleImportFile = async (file: File) => {
+    setImporting(true);
+    try {
+      const text = await file.text();
+      let payload: unknown;
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        throw new Error("That file is not valid JSON.");
+      }
+
+      const before = snapshot.workouts.length;
+      const next = await importData(payload);
+      const added = Math.max(0, next.workouts.length - before);
+
+      toast({
+        kind: "success",
+        title: "Archive Imported",
+        message:
+          added > 0
+            ? `${formatNumber(added)} workout${added === 1 ? "" : "s"} merged into your record.`
+            : "No new workouts were found. Your record is already up to date.",
+      });
+    } catch (error) {
+      toast({
+        kind: "error",
+        title: "Import Failed",
+        message: error instanceof Error ? error.message : "The archive could not be imported.",
+      });
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -346,7 +384,7 @@ export function SettingsPage() {
                 <Database className="h-3 w-3" /> Data &amp; Session
               </p>
               <p className="mt-1 text-[11px] text-mist">
-                Export a complete copy of your record or disconnect this device.
+                Export or import your record, or disconnect this device.
               </p>
             </div>
 
@@ -366,6 +404,36 @@ export function SettingsPage() {
                   className="shrink-0"
                 >
                   <Download className="h-3.5 w-3.5" /> Export
+                </Button>
+              </div>
+
+              <div className="flex flex-col gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-[12px] font-medium text-ice">Import Hunter archive</p>
+                  <p className="mt-0.5 text-[10px] leading-relaxed text-mist/60">
+                    Merge an exported JSON file. Duplicates are skipped and rank, XP and achievements
+                    are recalculated from the workouts.
+                  </p>
+                </div>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = "";
+                    if (file) void handleImportFile(file);
+                  }}
+                />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => importInputRef.current?.click()}
+                  loading={importing}
+                  className="shrink-0"
+                >
+                  <Upload className="h-3.5 w-3.5" /> Import
                 </Button>
               </div>
 

@@ -54,6 +54,7 @@ interface HunterContextValue {
   requestPasswordReset: (email: string) => Promise<PasswordResetResult>;
   resetPassword: (token: string | null, newPassword: string) => Promise<void>;
   exportData: () => Promise<unknown>;
+  importData: (payload: unknown) => Promise<HunterSnapshot>;
   markNotificationsRead: () => void;
   dismissPromotion: () => void;
 }
@@ -424,6 +425,17 @@ export function HunterProvider({ children }: { children: ReactNode }) {
     return repository.exportData();
   }, []);
 
+  const importData = useCallback(async (payload: unknown) => {
+    setBusy(true);
+    try {
+      const next = await repository.importData(payload);
+      setSnapshot(next);
+      return next;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
   const notifications = useMemo<AppNotification[]>(() => {
     if (!snapshot) return [];
     const items: AppNotification[] = [];
@@ -503,6 +515,7 @@ export function HunterProvider({ children }: { children: ReactNode }) {
     requestPasswordReset,
     resetPassword,
     exportData,
+    importData,
     markNotificationsRead,
     dismissPromotion,
   };

@@ -61,6 +61,8 @@ export interface HunterRepository {
   uploadAvatar(file: File): Promise<string>;
 
   exportData(): Promise<unknown>;
+  /** Imports a previously exported archive. Derived data is recomputed, never trusted. */
+  importData(payload: unknown): Promise<HunterSnapshot>;
 }
 
 export function friendlyError(error: unknown): string {

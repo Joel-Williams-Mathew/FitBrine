@@ -56,7 +56,7 @@ playable **Local Hunter Mode** so it runs with zero configuration.
 - Achievements: 31 visible records + 1 sealed record, seven rarities, filters, progress rings
   and detail dossiers.
 - Hunter profile with avatar upload, identity fields and full service record.
-- Settings: notification preferences, password change, JSON export and sign-out.
+- Settings: notification preferences, password change, JSON export/import and sign-out.
 
 ### Accounts
 
@@ -111,7 +111,10 @@ warns that clearing browser storage erases the record.
 multi-user backend. Passwords are hashed with PBKDF2 via the Web Crypto API, but the whole
 database is readable by anyone with access to that browser profile.
 
-Use **Settings → Export Hunter record** to download a JSON backup.
+Use **Settings → Export Hunter record** to download a JSON backup. To move a local record into a
+Supabase account, sign in to the Supabase deployment and use **Settings → Import Hunter archive**.
+Only portable data (profile, settings, workouts) is imported; rank, XP and achievements are always
+recomputed by the engine, duplicates are skipped, and the file is capped at 5,000 workouts.
 
 ---
 

@@ -4,6 +4,7 @@ import {
   type AchievementDef,
 } from "@/domain/achievements";
 import { getNewlyUnlocked, type AchievementContext } from "@/domain/achievementEngine";
+import { parseHunterArchive, workoutKey } from "@/domain/archive";
 import { calculateRankIndex } from "@/domain/rankEngine";
 import { getRankStage, rankName } from "@/domain/ranks";
 import { computeStats, getTripleThreatDates } from "@/domain/stats";
@@ -606,6 +607,65 @@ export class LocalRepository implements HunterRepository {
         return { unlockedAt: entry.unlockedAt, ...definition };
       }),
     };
+  }
+
+  async importData(payload: unknown): Promise<HunterSnapshot> {
+    const userId = this.requireUserId();
+    const archive = parseHunterArchive(payload);
+
+    if (Object.keys(archive.profile).length > 0) {
+      try {
+        await this.updateProfile(archive.profile);
+      } catch (error) {
+        // A username collision should not block the workout history.
+        if (error instanceof RepositoryError && error.code === "USERNAME_TAKEN") {
+          const { username: _ignored, ...rest } = archive.profile;
+          if (Object.keys(rest).length > 0) await this.updateProfile(rest);
+        } else {
+          throw error;
+        }
+      }
+    }
+
+    if (Object.keys(archive.settings).length > 0) {
+      await this.updateSettings(archive.settings);
+    }
+
+    const existing = this.db.workouts.filter((w) => w.userId === userId);
+    const seen = new Set(existing.map(workoutKey));
+    const now = new Date().toISOString();
+    let imported = 0;
+
+    for (const input of archive.workouts) {
+      const key = workoutKey(input);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      this.db.workouts.push({
+        id: uid("wrk"),
+        userId,
+        activityType: input.activityType,
+        exerciseName: input.exerciseName,
+        repetitions: input.repetitions,
+        workoutDate: input.workoutDate,
+        notes: input.notes,
+        createdAt: now,
+        updatedAt: now,
+      });
+      this.db.xpRecords.push(
+        makeXpRecord(
+          userId,
+          xpForWorkout(input.activityType),
+          `Imported workout: ${input.exerciseName}`,
+          uid("xp"),
+          now,
+        ),
+      );
+      imported += 1;
+    }
+
+    if (imported > 0) this.recalculateDerived(userId);
+    this.persist();
+    return this.loadSnapshot();
   }
 }
 

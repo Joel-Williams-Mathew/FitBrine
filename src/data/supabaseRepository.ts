@@ -1,5 +1,6 @@
 import type { AuthError, User } from "@supabase/supabase-js";
 import { computeStats } from "@/domain/stats";
+import { parseHunterArchive } from "@/domain/archive";
 import type {
   ActivityType,
   AuthSession,
@@ -579,6 +580,56 @@ export class SupabaseRepository implements HunterRepository {
       account: { id: user.id, email: user.email, createdAt: user.created_at },
       ...snapshot,
     };
+  }
+
+  async importData(payload: unknown): Promise<HunterSnapshot> {
+    const user = await this.currentUser();
+    const archive = parseHunterArchive(payload);
+
+    if (Object.keys(archive.profile).length > 0) {
+      try {
+        await this.updateProfile(archive.profile);
+      } catch (error) {
+        // A username collision should not block the workout history.
+        if (error instanceof RepositoryError && error.code === "USERNAME_TAKEN") {
+          const { username: _ignored, ...rest } = archive.profile;
+          if (Object.keys(rest).length > 0) await this.updateProfile(rest);
+        } else {
+          throw error;
+        }
+      }
+    }
+
+    if (Object.keys(archive.settings).length > 0) {
+      await this.updateSettings(archive.settings);
+    }
+
+    const client = this.client();
+    const rows = archive.workouts.map((workout) => ({
+      user_id: user.id,
+      activity_type: workout.activityType,
+      exercise_name: workout.exerciseName,
+      repetitions: workout.repetitions,
+      workout_date: workout.workoutDate,
+      notes: workout.notes,
+    }));
+
+    for (let index = 0; index < rows.length; index += 400) {
+      const chunk = rows.slice(index, index + 400);
+      const { error } = await client.from("workouts").insert(chunk);
+      if (!error) continue;
+      if (error.code !== "23505") fail(error, "Could not import your workouts.");
+      // A duplicate rejected the batch; retry row by row so the rest still land.
+      for (const row of chunk) {
+        const { error: rowError } = await client.from("workouts").insert(row);
+        if (rowError && rowError.code !== "23505") {
+          fail(rowError, "Could not import your workouts.");
+        }
+      }
+    }
+
+    if (rows.length > 0) await this.recalculate();
+    return this.loadSnapshot();
   }
 }
 
