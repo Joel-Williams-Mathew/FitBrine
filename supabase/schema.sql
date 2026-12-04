@@ -60,25 +60,57 @@ create unique index if not exists profiles_username_unique
   on public.profiles (lower(username));
 
 create table if not exists public.workouts (
-  id             uuid primary key default gen_random_uuid(),
-  user_id        uuid not null references auth.users (id) on delete cascade,
-  activity_type  text not null,
-  exercise_name  text not null,
-  repetitions    integer not null default 0,
-  workout_date   date not null default current_date,
-  notes          text not null default '',
-  xp_awarded     boolean not null default false,
-  created_at     timestamptz not null default now(),
-  updated_at     timestamptz not null default now(),
-  constraint workouts_activity_check check (activity_type in ('pushups', 'pullups', 'gym')),
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid not null references auth.users (id) on delete cascade,
+  activity_type    text not null,
+  exercise_name    text not null,
+  repetitions      integer not null default 0,
+  distance_km      numeric(6, 2) not null default 0,
+  steps            integer not null default 0,
+  duration_minutes integer not null default 0,
+  workout_date     date not null default current_date,
+  notes            text not null default '',
+  xp_awarded       boolean not null default false,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  constraint workouts_activity_check check (activity_type in ('pushups', 'pullups', 'gym', 'run', 'walk')),
   constraint workouts_name_length check (char_length(exercise_name) between 2 and 60),
   constraint workouts_notes_length check (char_length(notes) <= 500),
   constraint workouts_reps_range check (repetitions between 0 and 10000),
+  constraint workouts_distance_range check (distance_km between 0 and 500),
+  constraint workouts_steps_range check (steps between 0 and 200000),
+  constraint workouts_duration_range check (duration_minutes between 0 and 1440),
   constraint workouts_reps_shape check (
-    (activity_type = 'gym' and repetitions = 0)
-    or (activity_type <> 'gym' and repetitions >= 1)
+    (activity_type = 'gym' and repetitions = 0 and distance_km = 0 and steps = 0 and duration_minutes = 0)
+    or (activity_type in ('run', 'walk') and repetitions = 0 and steps >= 1 and distance_km > 0)
+    or (activity_type in ('pushups', 'pullups') and repetitions >= 1 and distance_km = 0 and steps = 0 and duration_minutes = 0)
   )
 );
+
+-- Upgrade path for databases created before distance activities existed.
+alter table public.workouts add column if not exists distance_km numeric(6, 2) not null default 0;
+alter table public.workouts add column if not exists steps integer not null default 0;
+alter table public.workouts add column if not exists duration_minutes integer not null default 0;
+
+alter table public.workouts drop constraint if exists workouts_activity_check;
+alter table public.workouts add constraint workouts_activity_check
+  check (activity_type in ('pushups', 'pullups', 'gym', 'run', 'walk'));
+
+alter table public.workouts drop constraint if exists workouts_reps_shape;
+alter table public.workouts add constraint workouts_reps_shape check (
+  (activity_type = 'gym' and repetitions = 0 and distance_km = 0 and steps = 0 and duration_minutes = 0)
+  or (activity_type in ('run', 'walk') and repetitions = 0 and steps >= 1 and distance_km > 0)
+  or (activity_type in ('pushups', 'pullups') and repetitions >= 1 and distance_km = 0 and steps = 0 and duration_minutes = 0)
+);
+
+alter table public.workouts drop constraint if exists workouts_distance_range;
+alter table public.workouts add constraint workouts_distance_range check (distance_km between 0 and 500);
+
+alter table public.workouts drop constraint if exists workouts_steps_range;
+alter table public.workouts add constraint workouts_steps_range check (steps between 0 and 200000);
+
+alter table public.workouts drop constraint if exists workouts_duration_range;
+alter table public.workouts add constraint workouts_duration_range check (duration_minutes between 0 and 1440);
 
 create index if not exists workouts_user_date_idx
   on public.workouts (user_id, workout_date desc);
@@ -87,8 +119,11 @@ create index if not exists workouts_user_type_idx
   on public.workouts (user_id, activity_type);
 
 -- Mirrors the client-side duplicate guard.
+drop index if exists public.workouts_unique_entry;
 create unique index if not exists workouts_unique_entry
-  on public.workouts (user_id, activity_type, workout_date, repetitions, lower(exercise_name));
+  on public.workouts (
+    user_id, activity_type, workout_date, repetitions, distance_km, steps, lower(exercise_name)
+  );
 
 -- ============================================================================
 --  2. Rank ladder (canonical 24 stages, seeded from src/domain/ranks.ts)
@@ -140,6 +175,12 @@ create table if not exists public.fitness_statistics (
   total_pushups         bigint not null default 0,
   total_pullups         bigint not null default 0,
   total_gym_days        integer not null default 0,
+  total_distance_km     numeric(10, 2) not null default 0,
+  total_steps           bigint not null default 0,
+  total_run_distance_km numeric(10, 2) not null default 0,
+  total_walk_distance_km numeric(10, 2) not null default 0,
+  total_run_days        integer not null default 0,
+  total_walk_days       integer not null default 0,
   total_active_days     integer not null default 0,
   current_streak        integer not null default 0,
   longest_streak        integer not null default 0,
@@ -149,9 +190,30 @@ create table if not exists public.fitness_statistics (
   updated_at            timestamptz not null default now(),
   constraint stats_non_negative check (
     total_pushups >= 0 and total_pullups >= 0 and total_gym_days >= 0
+    and total_distance_km >= 0 and total_steps >= 0
+    and total_run_distance_km >= 0 and total_walk_distance_km >= 0
+    and total_run_days >= 0 and total_walk_days >= 0
     and total_active_days >= 0 and current_streak >= 0 and longest_streak >= 0
     and total_workouts >= 0 and monthly_max_active_days >= 0
   )
+);
+
+-- Upgrade path for databases created before distance activities existed.
+alter table public.fitness_statistics add column if not exists total_distance_km numeric(10, 2) not null default 0;
+alter table public.fitness_statistics add column if not exists total_steps bigint not null default 0;
+alter table public.fitness_statistics add column if not exists total_run_distance_km numeric(10, 2) not null default 0;
+alter table public.fitness_statistics add column if not exists total_walk_distance_km numeric(10, 2) not null default 0;
+alter table public.fitness_statistics add column if not exists total_run_days integer not null default 0;
+alter table public.fitness_statistics add column if not exists total_walk_days integer not null default 0;
+
+alter table public.fitness_statistics drop constraint if exists stats_non_negative;
+alter table public.fitness_statistics add constraint stats_non_negative check (
+  total_pushups >= 0 and total_pullups >= 0 and total_gym_days >= 0
+  and total_distance_km >= 0 and total_steps >= 0
+  and total_run_distance_km >= 0 and total_walk_distance_km >= 0
+  and total_run_days >= 0 and total_walk_days >= 0
+  and total_active_days >= 0 and current_streak >= 0 and longest_streak >= 0
+  and total_workouts >= 0 and monthly_max_active_days >= 0
 );
 
 create table if not exists public.hunter_rank_state (
@@ -438,6 +500,12 @@ declare
   v_pushups          bigint := 0;
   v_pullups          bigint := 0;
   v_gym_days         integer := 0;
+  v_distance_km      numeric := 0;
+  v_steps            bigint := 0;
+  v_run_distance_km  numeric := 0;
+  v_walk_distance_km numeric := 0;
+  v_run_days         integer := 0;
+  v_walk_days        integer := 0;
   v_active_days      integer := 0;
   v_total_workouts   integer := 0;
   v_current_streak   integer := 0;
@@ -462,7 +530,13 @@ begin
   insert into public.xp_records (user_id, amount, reason, created_at)
   select
     w.user_id,
-    case w.activity_type when 'pushups' then 10 when 'pullups' then 12 else 30 end,
+    case w.activity_type
+      when 'pushups' then 10
+      when 'pullups' then 12
+      when 'run' then 25
+      when 'walk' then 15
+      else 30
+    end,
     'Workout recorded: ' || w.exercise_name,
     w.created_at
   from public.workouts w
@@ -477,9 +551,17 @@ begin
     coalesce(sum(w.repetitions) filter (where w.activity_type = 'pushups'), 0),
     coalesce(sum(w.repetitions) filter (where w.activity_type = 'pullups'), 0),
     count(distinct w.workout_date) filter (where w.activity_type = 'gym'),
+    coalesce(round(sum(w.distance_km) filter (where w.activity_type in ('run', 'walk')), 2), 0),
+    coalesce(sum(w.steps) filter (where w.activity_type in ('run', 'walk')), 0),
+    coalesce(round(sum(w.distance_km) filter (where w.activity_type = 'run'), 2), 0),
+    coalesce(round(sum(w.distance_km) filter (where w.activity_type = 'walk'), 2), 0),
+    count(distinct w.workout_date) filter (where w.activity_type = 'run'),
+    count(distinct w.workout_date) filter (where w.activity_type = 'walk'),
     count(distinct w.workout_date),
     count(*)
-  into v_pushups, v_pullups, v_gym_days, v_active_days, v_total_workouts
+  into v_pushups, v_pullups, v_gym_days,
+       v_distance_km, v_steps, v_run_distance_km, v_walk_distance_km,
+       v_run_days, v_walk_days, v_active_days, v_total_workouts
   from public.workouts w
   where w.user_id = v_user and w.workout_date <= current_date;
 
@@ -537,13 +619,16 @@ begin
     end loop;
   end if;
 
-  -- Any single date with all three activity categories.
+  -- Any single date with all three strength categories present. Running and
+  -- walking are excluded so the triple-threat achievement keeps its meaning.
   select exists (
     select 1
     from public.workouts w
     where w.user_id = v_user
     group by w.workout_date
-    having count(distinct w.activity_type) = 3
+    having count(*) filter (where w.activity_type = 'pushups') > 0
+       and count(*) filter (where w.activity_type = 'pullups') > 0
+       and count(*) filter (where w.activity_type = 'gym') > 0
   )
   into v_triple_threat;
 
@@ -557,12 +642,16 @@ begin
 
   -- ── 8.4 Persist authoritative statistics ─────────────────────────────────
   insert into public.fitness_statistics (
-    user_id, total_pushups, total_pullups, total_gym_days, total_active_days,
+    user_id, total_pushups, total_pullups, total_gym_days,
+    total_distance_km, total_steps, total_run_distance_km, total_walk_distance_km,
+    total_run_days, total_walk_days, total_active_days,
     current_streak, longest_streak, total_workouts, monthly_max_active_days,
     rank_stage_index, updated_at
   )
   values (
-    v_user, v_pushups, v_pullups, v_gym_days, v_active_days,
+    v_user, v_pushups, v_pullups, v_gym_days,
+    v_distance_km, v_steps, v_run_distance_km, v_walk_distance_km,
+    v_run_days, v_walk_days, v_active_days,
     v_current_streak, v_longest_streak, v_total_workouts, v_monthly_max,
     v_rank_index, v_now
   )
@@ -570,6 +659,12 @@ begin
     total_pushups           = excluded.total_pushups,
     total_pullups           = excluded.total_pullups,
     total_gym_days          = excluded.total_gym_days,
+    total_distance_km       = excluded.total_distance_km,
+    total_steps             = excluded.total_steps,
+    total_run_distance_km   = excluded.total_run_distance_km,
+    total_walk_distance_km  = excluded.total_walk_distance_km,
+    total_run_days          = excluded.total_run_days,
+    total_walk_days         = excluded.total_walk_days,
     total_active_days       = excluded.total_active_days,
     current_streak          = excluded.current_streak,
     longest_streak          = excluded.longest_streak,

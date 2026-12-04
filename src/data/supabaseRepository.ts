@@ -49,6 +49,9 @@ interface WorkoutRow {
   activity_type: ActivityType;
   exercise_name: string;
   repetitions: number;
+  distance_km: number | null;
+  steps: number | null;
+  duration_minutes: number | null;
   workout_date: string;
   notes: string | null;
   created_at: string;
@@ -60,6 +63,12 @@ interface StatsRow {
   total_pushups: number;
   total_pullups: number;
   total_gym_days: number;
+  total_distance_km: number | null;
+  total_steps: number | null;
+  total_run_distance_km: number | null;
+  total_walk_distance_km: number | null;
+  total_run_days: number | null;
+  total_walk_days: number | null;
   total_active_days: number;
   current_streak: number;
   longest_streak: number;
@@ -162,6 +171,21 @@ function mapProfile(row: ProfileRow): HunterProfile {
   };
 }
 
+function distanceColumns(input: WorkoutInput): Partial<{
+  distance_km: number;
+  steps: number;
+  duration_minutes: number;
+}> {
+  if (input.activityType === "run" || input.activityType === "walk") {
+    return {
+      distance_km: input.distanceKm,
+      steps: input.steps,
+      duration_minutes: input.durationMinutes,
+    };
+  }
+  return {};
+}
+
 function mapWorkout(row: WorkoutRow): Workout {
   return {
     id: row.id,
@@ -169,6 +193,9 @@ function mapWorkout(row: WorkoutRow): Workout {
     activityType: row.activity_type,
     exerciseName: row.exercise_name,
     repetitions: row.repetitions,
+    distanceKm: row.distance_km ?? 0,
+    steps: row.steps ?? 0,
+    durationMinutes: row.duration_minutes ?? 0,
     workoutDate: row.workout_date,
     notes: row.notes ?? "",
     createdAt: row.created_at,
@@ -377,6 +404,12 @@ export class SupabaseRepository implements HunterRepository {
           totalPushups: statsRow.total_pushups,
           totalPullups: statsRow.total_pullups,
           totalGymDays: statsRow.total_gym_days,
+          totalDistanceKm: statsRow.total_distance_km ?? computed.totalDistanceKm,
+          totalSteps: statsRow.total_steps ?? computed.totalSteps,
+          totalRunDistanceKm: statsRow.total_run_distance_km ?? computed.totalRunDistanceKm,
+          totalWalkDistanceKm: statsRow.total_walk_distance_km ?? computed.totalWalkDistanceKm,
+          totalRunDays: statsRow.total_run_days ?? computed.totalRunDays,
+          totalWalkDays: statsRow.total_walk_days ?? computed.totalWalkDays,
           totalActiveDays: statsRow.total_active_days,
           currentStreak: statsRow.current_streak,
           longestStreak: statsRow.longest_streak,
@@ -436,6 +469,7 @@ export class SupabaseRepository implements HunterRepository {
       activity_type: clean.activityType,
       exercise_name: clean.exerciseName,
       repetitions: clean.repetitions,
+      ...distanceColumns(clean),
       workout_date: clean.workoutDate,
       notes: clean.notes,
     });
@@ -461,6 +495,9 @@ export class SupabaseRepository implements HunterRepository {
         activity_type: clean.activityType,
         exercise_name: clean.exerciseName,
         repetitions: clean.repetitions,
+        distance_km: clean.distanceKm,
+        steps: clean.steps,
+        duration_minutes: clean.durationMinutes,
         workout_date: clean.workoutDate,
         notes: clean.notes,
         updated_at: new Date().toISOString(),
@@ -610,6 +647,7 @@ export class SupabaseRepository implements HunterRepository {
       activity_type: workout.activityType,
       exercise_name: workout.exerciseName,
       repetitions: workout.repetitions,
+      ...distanceColumns(workout),
       workout_date: workout.workoutDate,
       notes: workout.notes,
     }));

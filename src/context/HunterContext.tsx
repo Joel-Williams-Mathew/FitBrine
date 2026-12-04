@@ -9,6 +9,7 @@ import {
 } from "react";
 import { RARITIES, getAchievement, type AchievementDef } from "@/domain/achievements";
 import { getRankStage } from "@/domain/ranks";
+import { formatDistanceKm, isDistanceActivity } from "@/domain/stride";
 import type {
   AppNotification,
   AuthSession,
@@ -72,6 +73,9 @@ function readSeenAt(): string {
 function describeWorkout(input: WorkoutInput): string {
   if (input.activityType === "gym") {
     return `${input.exerciseName} recorded for ${input.workoutDate}.`;
+  }
+  if (isDistanceActivity(input.activityType)) {
+    return `${formatDistanceKm(input.distanceKm)} · ${formatNumber(input.steps)} steps · ${input.exerciseName}`;
   }
   return `${formatNumber(input.repetitions)} ${
     input.activityType === "pushups" ? "pushups" : "pullups"

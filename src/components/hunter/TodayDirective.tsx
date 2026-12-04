@@ -1,6 +1,7 @@
 import { CheckCircle2, Flame, Plus } from "lucide-react";
 import type { ActivityType, FitnessStats, Workout } from "@/domain/types";
 import { getTodaySummary } from "@/domain/stats";
+import { formatDistanceKm } from "@/domain/stride";
 import { todayKey } from "@/lib/dates";
 import { formatNumber } from "@/lib/utils";
 import { ACTIVITY_META, ACTIVITY_ORDER } from "@/components/workout/activity";
@@ -40,10 +41,15 @@ export function TodayDirective({ workouts, stats, onQuickAdd, className }: Today
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <DayMetric label="Pushups" value={formatNumber(today.pushups)} color="#38BDF8" />
           <DayMetric label="Pullups" value={formatNumber(today.pullups)} color="#A78BFA" />
           <DayMetric label="Gym" value={today.gymSessions > 0 ? "1 day" : "—"} color="#22C55E" />
+          <DayMetric
+            label="Distance"
+            value={today.distanceKm > 0 ? formatDistanceKm(today.distanceKm) : "—"}
+            color="#F97316"
+          />
         </div>
 
         <div className="mt-4 flex items-center justify-between rounded-lg border border-orange-400/15 bg-orange-400/[0.04] px-3 py-2">

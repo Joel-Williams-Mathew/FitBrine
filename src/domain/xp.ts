@@ -11,6 +11,8 @@ export const XP_CONFIG = {
     pushups: 10,
     pullups: 12,
     gym: 30,
+    run: 25,
+    walk: 15,
   } satisfies Record<ActivityType, number>,
   achievement: {
     common: 50,

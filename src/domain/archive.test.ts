@@ -28,6 +28,9 @@ describe("parseHunterArchive", () => {
       activityType: "pushups",
       exerciseName: "Standard Pushups",
       repetitions: 100,
+      distanceKm: 0,
+      steps: 0,
+      durationMinutes: 0,
       workoutDate: "2026-01-01",
       notes: "",
     });

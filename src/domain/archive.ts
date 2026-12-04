@@ -67,12 +67,16 @@ export function workoutKey(workout: {
   activityType: string;
   workoutDate: string;
   repetitions: number;
+  distanceKm?: number;
+  steps?: number;
   exerciseName: string;
 }): string {
   return [
     workout.activityType,
     workout.workoutDate,
     workout.repetitions,
+    workout.distanceKm ?? 0,
+    workout.steps ?? 0,
     workout.exerciseName.trim().toLowerCase(),
   ].join("|");
 }
@@ -144,6 +148,9 @@ export function parseHunterArchive(payload: unknown): ParsedHunterArchive {
       activityType: result.data.activityType,
       exerciseName: result.data.exerciseName,
       repetitions: result.data.repetitions,
+      distanceKm: result.data.distanceKm,
+      steps: result.data.steps,
+      durationMinutes: result.data.durationMinutes,
       workoutDate: result.data.workoutDate,
       notes: result.data.notes,
     };

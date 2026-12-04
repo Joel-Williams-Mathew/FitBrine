@@ -2,13 +2,14 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Anchor,
-  CalendarDays,
   ChevronRight,
   Dumbbell,
   Flame,
+  Footprints,
   Gauge,
   PersonStanding,
   Plus,
+  Route,
   Sparkles,
 } from "lucide-react";
 import { useHunter } from "@/context/HunterContext";
@@ -16,6 +17,7 @@ import { ACHIEVEMENTS } from "@/domain/achievements";
 import { evaluateAllAchievements } from "@/domain/achievementEngine";
 import { calculateRankIndex, getRankProgress } from "@/domain/rankEngine";
 import { getTripleThreatDates, sortWorkoutsNewest } from "@/domain/stats";
+import { formatDistanceKm } from "@/domain/stride";
 import type { ActivityType } from "@/domain/types";
 import { greeting, todayLabel } from "@/lib/dates";
 import { formatNumber } from "@/lib/utils";
@@ -120,7 +122,7 @@ export function DashboardPage() {
         <RankCard progress={progress} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label="Total Pushups"
           value={snapshot.stats.totalPushups}
@@ -143,10 +145,17 @@ export function DashboardPage() {
           footer={`${formatNumber(progress.metrics[2]?.remaining ?? 0)} to next · 30 XP each`}
         />
         <StatCard
-          label="Active Days"
-          value={snapshot.stats.totalActiveDays}
-          icon={CalendarDays}
-          accent="#38BDF8"
+          label="Distance"
+          value={formatDistanceKm(snapshot.stats.totalDistanceKm)}
+          icon={Route}
+          accent="#F97316"
+          footer={`${snapshot.stats.totalRunDays} run · ${snapshot.stats.totalWalkDays} walk days`}
+        />
+        <StatCard
+          label="Steps"
+          value={formatNumber(snapshot.stats.totalSteps)}
+          icon={Footprints}
+          accent="#14B8A6"
           footer={`${snapshot.stats.totalWorkouts} workouts logged`}
         />
         <StatCard
@@ -157,7 +166,6 @@ export function DashboardPage() {
           accent="#F97316"
           emphasis
           footer={`Longest: ${snapshot.stats.longestStreak} days`}
-          className="col-span-2 md:col-span-1"
         />
       </div>
 

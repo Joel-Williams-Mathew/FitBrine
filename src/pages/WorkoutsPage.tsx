@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useHunter } from "@/context/HunterContext";
+import { formatDistanceKm, formatPace, isDistanceActivity } from "@/domain/stride";
 import type { ActivityType, Workout } from "@/domain/types";
 import { sortWorkoutsNewest } from "@/domain/stats";
 import {
@@ -23,7 +24,7 @@ import {
   formatMonthShort,
 } from "@/lib/dates";
 import { formatNumber } from "@/lib/utils";
-import { ACTIVITY_META, ACTIVITY_ORDER } from "@/components/workout/activity";
+import { ACTIVITY_META, ACTIVITY_ORDER, workoutAmount } from "@/components/workout/activity";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Field";
@@ -70,7 +71,13 @@ export function WorkoutsPage() {
       .reduce((sum, w) => sum + w.repetitions, 0);
     const gymDays = new Set(filtered.filter((w) => w.activityType === "gym").map((w) => w.workoutDate)).size;
     const activeDays = new Set(filtered.map((w) => w.workoutDate)).size;
-    return { pushups, pullups, gymDays, activeDays };
+    const distanceEntries = filtered.filter((w) => isDistanceActivity(w.activityType));
+    const distanceKm =
+      Math.round(
+        distanceEntries.reduce((sum, w) => sum + Math.max(0, w.distanceKm ?? 0), 0) * 100,
+      ) / 100;
+    const steps = distanceEntries.reduce((sum, w) => sum + Math.max(0, w.steps ?? 0), 0);
+    return { pushups, pullups, gymDays, activeDays, distanceKm, steps };
   }, [filtered]);
 
   useEffect(() => {
@@ -107,7 +114,7 @@ export function WorkoutsPage() {
       <PageHeader
         eyebrow="Training Archive"
         title="Workout Log"
-        description="Every rep is evidence. Record pushups, pullups and qualifying gym days. The System recalculates rank, streaks and achievements after every change."
+        description="Every rep and every kilometre is evidence. Record pushups, pullups, gym days, runs and walks. The System recalculates streaks and achievements after every change."
         actions={
           <Button onClick={openAdd}>
             <Plus className="h-4 w-4" /> Add Workout
@@ -115,10 +122,12 @@ export function WorkoutsPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <FilterSummary label="Filtered pushups" value={formatNumber(summary.pushups)} color="#38BDF8" />
         <FilterSummary label="Filtered pullups" value={formatNumber(summary.pullups)} color="#A78BFA" />
         <FilterSummary label="Gym days" value={formatNumber(summary.gymDays)} color="#22C55E" />
+        <FilterSummary label="Distance" value={formatDistanceKm(summary.distanceKm)} color="#F97316" />
+        <FilterSummary label="Steps" value={formatNumber(summary.steps)} color="#14B8A6" />
         <FilterSummary label="Active days" value={formatNumber(summary.activeDays)} color="#38BDF8" />
       </div>
 
@@ -281,15 +290,20 @@ export function WorkoutsPage() {
                       </div>
 
                       <div className="flex items-center justify-between gap-3 pl-[54px] sm:pl-0">
-                        <div className="text-right sm:w-24">
-                          <p className="font-display text-[13px] font-semibold" style={{ color: meta.color }}>
-                            {workout.activityType === "gym"
-                              ? "GYM DAY"
-                              : `+${formatNumber(workout.repetitions)}`}
-                          </p>
-                          <p className="text-[8px] uppercase tracking-[0.12em] text-mist/40">
-                            {workout.activityType === "gym" ? "1 session" : meta.unit}
-                          </p>
+                        <div className="text-right sm:w-28">
+                          {(() => {
+                            const amount = workoutAmount(workout);
+                            return (
+                              <>
+                                <p className="font-display text-[13px] font-semibold" style={{ color: meta.color }}>
+                                  {amount.value}
+                                </p>
+                                <p className="text-[8px] uppercase tracking-[0.12em] text-mist/40">
+                                  {amount.unit}
+                                </p>
+                              </>
+                            );
+                          })()}
                         </div>
                         <div className="flex items-center gap-1">
                           <button
@@ -386,14 +400,29 @@ export function WorkoutsPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-2.5">
               <DetailCell label="Category" value={ACTIVITY_META[viewing.activityType].label} />
-              <DetailCell
-                label={viewing.activityType === "gym" ? "Contribution" : "Repetitions"}
-                value={
-                  viewing.activityType === "gym"
-                    ? "1 gym day"
-                    : `${formatNumber(viewing.repetitions)} reps`
-                }
-              />
+              {isDistanceActivity(viewing.activityType) ? (
+                <>
+                  <DetailCell label="Distance" value={formatDistanceKm(viewing.distanceKm)} />
+                  <DetailCell label="Steps" value={formatNumber(viewing.steps)} />
+                  <DetailCell
+                    label="Duration"
+                    value={viewing.durationMinutes > 0 ? `${viewing.durationMinutes} min` : "Not recorded"}
+                  />
+                  <DetailCell
+                    label="Pace"
+                    value={formatPace(viewing.distanceKm, viewing.durationMinutes) ?? "—"}
+                  />
+                </>
+              ) : (
+                <DetailCell
+                  label={viewing.activityType === "gym" ? "Contribution" : "Repetitions"}
+                  value={
+                    viewing.activityType === "gym"
+                      ? "1 gym day"
+                      : `${formatNumber(viewing.repetitions)} reps`
+                  }
+                />
+              )}
               <DetailCell label="Workout date" value={formatDateKey(viewing.workoutDate)} />
               <DetailCell label="Recorded" value={formatDateTime(viewing.createdAt)} />
             </div>
@@ -435,9 +464,11 @@ export function WorkoutsPage() {
               <p className="font-medium text-ice">{deleting.exerciseName}</p>
               <p className="mt-1 text-[11px]">
                 {formatDateKey(deleting.workoutDate)}
-                {deleting.activityType !== "gym"
-                  ? ` · ${formatNumber(deleting.repetitions)} reps`
-                  : " · gym day"}
+                {isDistanceActivity(deleting.activityType)
+                  ? ` · ${formatDistanceKm(deleting.distanceKm)} · ${formatNumber(deleting.steps)} steps`
+                  : deleting.activityType !== "gym"
+                    ? ` · ${formatNumber(deleting.repetitions)} reps`
+                    : " · gym day"}
               </p>
             </div>
             <p className="text-[11px] leading-relaxed text-mist/65">

@@ -42,7 +42,9 @@ export function SystemBanner({ snapshot, className }: { snapshot: HunterSnapshot
     icon = today.completeTrio ? Crown : Flame;
     label = "Daily Training Confirmed";
     title = today.completeTrio ? "Triple-threat protocol complete" : "Workout recorded. Streak protected.";
-    message = `${today.pushups} pushups · ${today.pullups} pullups · ${today.gymSessions > 0 ? "1 gym day" : "no gym day"} logged for today.`;
+    const distanceNote =
+      today.distanceKm > 0 ? ` · ${today.distanceKm.toFixed(2)} km covered` : "";
+    message = `${today.pushups} pushups · ${today.pullups} pullups · ${today.gymSessions > 0 ? "1 gym day" : "no gym day"}${distanceNote} logged for today.`;
     href = "/workouts";
     cta = "Open Training Log";
     accent = today.completeTrio ? "#EAB308" : stage.color;

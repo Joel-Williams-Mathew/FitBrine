@@ -8,10 +8,12 @@ import {
   Check,
   Dumbbell,
   Flame,
+  Footprints,
   Gauge,
   Mail,
   PersonStanding,
   RotateCcw,
+  Route,
   Save,
   ShieldCheck,
   Sparkles,
@@ -24,6 +26,7 @@ import { RepositoryError } from "@/data";
 import type { ExperienceLevel, FitnessGoal } from "@/domain/types";
 import { getRankProgress } from "@/domain/rankEngine";
 import { accountLevel } from "@/domain/xp";
+import { formatDistanceKm } from "@/domain/stride";
 import { fieldErrors, profileSchema } from "@/domain/validation";
 import { formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/utils";
@@ -484,10 +487,12 @@ export function ProfilePage() {
             </span>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
             <ServiceCell icon={PersonStanding} label="Total pushups" value={formatNumber(snapshot.stats.totalPushups)} color="#38BDF8" />
             <ServiceCell icon={Anchor} label="Total pullups" value={formatNumber(snapshot.stats.totalPullups)} color="#A78BFA" />
             <ServiceCell icon={Dumbbell} label="Gym days" value={formatNumber(snapshot.stats.totalGymDays)} color="#22C55E" />
+            <ServiceCell icon={Route} label="Distance" value={formatDistanceKm(snapshot.stats.totalDistanceKm)} color="#F97316" />
+            <ServiceCell icon={Footprints} label="Steps" value={formatNumber(snapshot.stats.totalSteps)} color="#14B8A6" />
             <ServiceCell icon={CalendarDays} label="Active days" value={formatNumber(snapshot.stats.totalActiveDays)} color="#38BDF8" />
             <ServiceCell icon={Activity} label="Workouts" value={formatNumber(snapshot.stats.totalWorkouts)} color="#EAB308" />
             <ServiceCell icon={Flame} label="Longest streak" value={`${snapshot.stats.longestStreak} days`} color="#F97316" />

@@ -2,8 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ChevronRight, Dumbbell } from "lucide-react";
 import type { Workout } from "@/domain/types";
 import { formatDateKeyShort, relativeTime } from "@/lib/dates";
-import { formatNumber } from "@/lib/utils";
-import { ACTIVITY_META } from "@/components/workout/activity";
+import { ACTIVITY_META, workoutAmount } from "@/components/workout/activity";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 
@@ -73,14 +72,19 @@ export function RecentActivity({ workouts, className }: RecentActivityProps) {
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-display text-[11px] font-semibold" style={{ color: meta.color }}>
-                        {workout.activityType === "gym"
-                          ? "GYM DAY"
-                          : `+${formatNumber(workout.repetitions)}`}
-                      </p>
-                      <p className="text-[8px] uppercase tracking-[0.12em] text-mist/40">
-                        {workout.activityType === "gym" ? "recorded" : meta.unit}
-                      </p>
+                      {(() => {
+                        const amount = workoutAmount(workout);
+                        return (
+                          <>
+                            <p className="font-display text-[11px] font-semibold" style={{ color: meta.color }}>
+                              {amount.value}
+                            </p>
+                            <p className="text-[8px] uppercase tracking-[0.12em] text-mist/40">
+                              {amount.unit}
+                            </p>
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 );

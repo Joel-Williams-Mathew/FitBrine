@@ -1,5 +1,7 @@
-import { Anchor, Dumbbell, PersonStanding, type LucideIcon } from "lucide-react";
-import type { ActivityType } from "@/domain/types";
+import { Anchor, Dumbbell, Footprints, PersonStanding, Route, type LucideIcon } from "lucide-react";
+import { formatDistanceKm, isDistanceActivity } from "@/domain/stride";
+import type { ActivityType, Workout } from "@/domain/types";
+import { formatNumber } from "@/lib/utils";
 
 export interface ActivityMeta {
   type: ActivityType;
@@ -39,6 +41,41 @@ export const ACTIVITY_META: Record<ActivityType, ActivityMeta> = {
     color: "#22C55E",
     unit: "session",
   },
+  run: {
+    type: "run",
+    label: "Running",
+    short: "RUN",
+    description: "Distance & steps · +25 XP",
+    icon: Route,
+    color: "#F97316",
+    unit: "km",
+  },
+  walk: {
+    type: "walk",
+    label: "Walking",
+    short: "WALK",
+    description: "Distance & steps · +15 XP",
+    icon: Footprints,
+    color: "#14B8A6",
+    unit: "km",
+  },
 };
 
-export const ACTIVITY_ORDER: ActivityType[] = ["pushups", "pullups", "gym"];
+export const ACTIVITY_ORDER: ActivityType[] = ["pushups", "pullups", "gym", "run", "walk"];
+
+/** Primary value + caption shown in compact workout lists. */
+export function workoutAmount(workout: Workout): { value: string; unit: string } {
+  if (workout.activityType === "gym") {
+    return { value: "GYM DAY", unit: "1 session" };
+  }
+  if (isDistanceActivity(workout.activityType)) {
+    return {
+      value: formatDistanceKm(workout.distanceKm ?? 0),
+      unit: `${formatNumber(workout.steps ?? 0)} steps`,
+    };
+  }
+  return {
+    value: `+${formatNumber(workout.repetitions)}`,
+    unit: ACTIVITY_META[workout.activityType].unit,
+  };
+}

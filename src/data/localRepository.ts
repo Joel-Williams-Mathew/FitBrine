@@ -132,9 +132,18 @@ export class LocalRepository implements HunterRepository {
       const raw = localStorage.getItem(DB_KEY);
       if (!raw) return emptyDb();
       const parsed = JSON.parse(raw) as Partial<LocalDb>;
+      const workouts = Array.isArray(parsed.workouts)
+        ? parsed.workouts.map((workout) => ({
+            ...workout,
+            distanceKm: workout.distanceKm ?? 0,
+            steps: workout.steps ?? 0,
+            durationMinutes: workout.durationMinutes ?? 0,
+          }))
+        : [];
       return {
         ...emptyDb(),
         ...parsed,
+        workouts,
         version: DB_VERSION,
         rankSnapshots: parsed.rankSnapshots ?? {},
       };
@@ -498,6 +507,9 @@ export class LocalRepository implements HunterRepository {
       activityType: clean.activityType,
       exerciseName: clean.exerciseName,
       repetitions: clean.repetitions,
+      distanceKm: clean.distanceKm,
+      steps: clean.steps,
+      durationMinutes: clean.durationMinutes,
       workoutDate: clean.workoutDate,
       notes: clean.notes,
       createdAt: now,
@@ -526,6 +538,9 @@ export class LocalRepository implements HunterRepository {
     existing.activityType = clean.activityType;
     existing.exerciseName = clean.exerciseName;
     existing.repetitions = clean.repetitions;
+    existing.distanceKm = clean.distanceKm;
+    existing.steps = clean.steps;
+    existing.durationMinutes = clean.durationMinutes;
     existing.workoutDate = clean.workoutDate;
     existing.notes = clean.notes;
     existing.updatedAt = new Date().toISOString();
@@ -646,6 +661,9 @@ export class LocalRepository implements HunterRepository {
         activityType: input.activityType,
         exerciseName: input.exerciseName,
         repetitions: input.repetitions,
+        distanceKm: input.distanceKm,
+        steps: input.steps,
+        durationMinutes: input.durationMinutes,
         workoutDate: input.workoutDate,
         notes: input.notes,
         createdAt: now,

@@ -1,4 +1,5 @@
 import { addDaysKey, dateKey, daysBetweenKeys, isValidDateKey, monthKeyFromKey, todayKey } from "@/lib/dates";
+import { isDistanceActivity, roundDistanceKm } from "./stride";
 import type { FitnessStats, Workout } from "./types";
 
 export function createEmptyStats(): FitnessStats {
@@ -6,6 +7,12 @@ export function createEmptyStats(): FitnessStats {
     totalPushups: 0,
     totalPullups: 0,
     totalGymDays: 0,
+    totalDistanceKm: 0,
+    totalSteps: 0,
+    totalRunDistanceKm: 0,
+    totalWalkDistanceKm: 0,
+    totalRunDays: 0,
+    totalWalkDays: 0,
     totalActiveDays: 0,
     currentStreak: 0,
     longestStreak: 0,
@@ -20,8 +27,14 @@ export function createEmptyStats(): FitnessStats {
 export function computeStats(workouts: Workout[]): FitnessStats {
   let totalPushups = 0;
   let totalPullups = 0;
+  let totalDistanceKm = 0;
+  let totalSteps = 0;
+  let totalRunDistanceKm = 0;
+  let totalWalkDistanceKm = 0;
   const activeDates = new Set<string>();
   const gymDates = new Set<string>();
+  const runDates = new Set<string>();
+  const walkDates = new Set<string>();
   const monthCounts = new Map<string, number>();
 
   for (const workout of workouts) {
@@ -30,6 +43,19 @@ export function computeStats(workouts: Workout[]): FitnessStats {
     if (workout.activityType === "gym") gymDates.add(workout.workoutDate);
     if (workout.activityType === "pushups") totalPushups += Math.max(0, workout.repetitions);
     if (workout.activityType === "pullups") totalPullups += Math.max(0, workout.repetitions);
+    if (isDistanceActivity(workout.activityType)) {
+      const distance = Math.max(0, workout.distanceKm ?? 0);
+      const steps = Math.max(0, workout.steps ?? 0);
+      totalDistanceKm += distance;
+      totalSteps += steps;
+      if (workout.activityType === "run") {
+        totalRunDistanceKm += distance;
+        runDates.add(workout.workoutDate);
+      } else {
+        totalWalkDistanceKm += distance;
+        walkDates.add(workout.workoutDate);
+      }
+    }
   }
 
   const sortedActive = [...activeDates].sort();
@@ -42,6 +68,12 @@ export function computeStats(workouts: Workout[]): FitnessStats {
     totalPushups,
     totalPullups,
     totalGymDays: gymDates.size,
+    totalDistanceKm: roundDistanceKm(totalDistanceKm),
+    totalSteps,
+    totalRunDistanceKm: roundDistanceKm(totalRunDistanceKm),
+    totalWalkDistanceKm: roundDistanceKm(totalWalkDistanceKm),
+    totalRunDays: runDates.size,
+    totalWalkDays: walkDates.size,
     totalActiveDays: sortedActive.length,
     currentStreak: computeCurrentStreak(sortedActive),
     longestStreak: computeLongestStreak(sortedActive),
@@ -112,6 +144,10 @@ export interface DailyPoint {
   pushups: number;
   pullups: number;
   gym: number;
+  distanceKm: number;
+  runDistanceKm: number;
+  walkDistanceKm: number;
+  steps: number;
   active: number;
   workouts: number;
 }
@@ -134,6 +170,10 @@ export function buildDailySeries(
       pushups: 0,
       pullups: 0,
       gym: 0,
+      distanceKm: 0,
+      runDistanceKm: 0,
+      walkDistanceKm: 0,
+      steps: 0,
       active: 0,
       workouts: 0,
     };
@@ -149,6 +189,19 @@ export function buildDailySeries(
     if (workout.activityType === "pushups") point.pushups += workout.repetitions;
     if (workout.activityType === "pullups") point.pullups += workout.repetitions;
     if (workout.activityType === "gym") point.gym += 1;
+    if (isDistanceActivity(workout.activityType)) {
+      const distance = Math.max(0, workout.distanceKm ?? 0);
+      point.distanceKm += distance;
+      point.steps += Math.max(0, workout.steps ?? 0);
+      if (workout.activityType === "run") point.runDistanceKm += distance;
+      else point.walkDistanceKm += distance;
+    }
+  }
+
+  for (const point of result) {
+    point.distanceKm = roundDistanceKm(point.distanceKm);
+    point.runDistanceKm = roundDistanceKm(point.runDistanceKm);
+    point.walkDistanceKm = roundDistanceKm(point.walkDistanceKm);
   }
 
   return result;
@@ -160,6 +213,8 @@ export interface MonthlyPoint {
   pushups: number;
   pullups: number;
   gymDays: number;
+  distanceKm: number;
+  steps: number;
   activeDays: number;
 }
 
@@ -177,6 +232,8 @@ export function buildMonthlySeries(workouts: Workout[], months = 6): MonthlyPoin
       pushups: 0,
       pullups: 0,
       gymDays: 0,
+      distanceKm: 0,
+      steps: 0,
       activeDays: 0,
     };
     points.push(point);
@@ -202,11 +259,16 @@ export function buildMonthlySeries(workouts: Workout[], months = 6): MonthlyPoin
       gymDates.add(workout.workoutDate);
       gymDatesByMonth.set(month, gymDates);
     }
+    if (isDistanceActivity(workout.activityType)) {
+      point.distanceKm += Math.max(0, workout.distanceKm ?? 0);
+      point.steps += Math.max(0, workout.steps ?? 0);
+    }
   }
 
   for (const point of points) {
     point.activeDays = activeDatesByMonth.get(point.month)?.size ?? 0;
     point.gymDays = gymDatesByMonth.get(point.month)?.size ?? 0;
+    point.distanceKm = roundDistanceKm(point.distanceKm);
   }
   return points;
 }
@@ -221,8 +283,7 @@ export interface HeatmapCell {
 export function buildHeatmap(workouts: Workout[], weeks = 17, endKey = todayKey()): HeatmapCell[] {
   const totals = new Map<string, number>();
   for (const workout of workouts) {
-    const weight =
-      workout.activityType === "gym" ? 40 : Math.max(1, workout.repetitions);
+    const weight = workoutVolumeWeight(workout);
     totals.set(workout.workoutDate, (totals.get(workout.workoutDate) ?? 0) + weight);
   }
 
@@ -247,6 +308,7 @@ export function buildHeatmap(workouts: Workout[], weeks = 17, endKey = todayKey(
 export function getTodaySummary(workouts: Workout[], today = todayKey()) {
   const todays = workouts.filter((w) => w.workoutDate === today);
   const types = new Set(todays.map((w) => w.activityType));
+  const distanceEntries = todays.filter((w) => isDistanceActivity(w.activityType));
   return {
     date: today,
     workouts: todays.length,
@@ -257,6 +319,12 @@ export function getTodaySummary(workouts: Workout[], today = todayKey()) {
       .filter((w) => w.activityType === "pullups")
       .reduce((sum, w) => sum + w.repetitions, 0),
     gymSessions: todays.filter((w) => w.activityType === "gym").length,
+    distanceKm: roundDistanceKm(
+      distanceEntries.reduce((sum, w) => sum + Math.max(0, w.distanceKm ?? 0), 0),
+    ),
+    steps: distanceEntries.reduce((sum, w) => sum + Math.max(0, w.steps ?? 0), 0),
+    runSessions: todays.filter((w) => w.activityType === "run").length,
+    walkSessions: todays.filter((w) => w.activityType === "walk").length,
     active: todays.length > 0,
     completeTrio: types.has("pushups") && types.has("pullups") && types.has("gym"),
   };
@@ -275,6 +343,21 @@ export function getWorkoutsInRange(workouts: Workout[], start: string, end: stri
 
 export function getMonthActiveDays(stats: FitnessStats, month: string): number {
   return stats.activeDates.filter((date) => date.startsWith(month)).length;
+}
+
+/**
+ * Comparable intensity weight used by the heatmap. Gym days are a fixed block,
+ * distance activities are scaled by kilometres (10 volume per km) and strength
+ * activities use repetitions directly.
+ */
+export function workoutVolumeWeight(workout: Workout): number {
+  if (workout.activityType === "gym") return 40;
+  if (isDistanceActivity(workout.activityType)) {
+    const distance = Math.max(0, workout.distanceKm ?? 0);
+    if (distance > 0) return Math.max(1, Math.round(distance * 10));
+    return Math.max(1, Math.round((workout.steps ?? 0) / 100));
+  }
+  return Math.max(1, workout.repetitions);
 }
 
 export function activityVolume(workout: Workout): number {

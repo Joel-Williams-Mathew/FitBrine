@@ -5,12 +5,16 @@ import {
   CalendarCheck,
   CalendarDays,
   Flame,
+  Footprints,
   Gauge,
+  Route,
   Trophy,
 } from "lucide-react";
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
   ResponsiveContainer,
   Tooltip,
@@ -25,6 +29,7 @@ import {
   type DailyPoint,
 } from "@/domain/stats";
 import { formatDateKey, monthLabel, todayKey } from "@/lib/dates";
+import { formatDistanceKm } from "@/domain/stride";
 import { cn, formatCompact, formatNumber } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatCard } from "@/components/ui/StatCard";
@@ -67,12 +72,23 @@ export function StatisticsPage() {
     const activeDays = daily.filter((point) => point.active > 0).length;
     const gymDays = daily.filter((point) => point.gym > 0).length;
     const workouts = daily.reduce((sum, point) => sum + point.workouts, 0);
+    const distanceKm =
+      Math.round(daily.reduce((sum, point) => sum + point.distanceKm, 0) * 100) / 100;
+    const steps = daily.reduce((sum, point) => sum + point.steps, 0);
+    const runDistanceKm =
+      Math.round(daily.reduce((sum, point) => sum + point.runDistanceKm, 0) * 100) / 100;
+    const walkDistanceKm =
+      Math.round(daily.reduce((sum, point) => sum + point.walkDistanceKm, 0) * 100) / 100;
     return {
       pushups,
       pullups,
       activeDays,
       gymDays,
       workouts,
+      distanceKm,
+      steps,
+      runDistanceKm,
+      walkDistanceKm,
       consistency: range === 0 ? 0 : (activeDays / range) * 100,
     };
   }, [daily, range]);
@@ -82,6 +98,8 @@ export function StatisticsPage() {
       return {
         bestPushups: { date: "", value: 0 },
         bestPullups: { date: "", value: 0 },
+        bestRun: { date: "", value: 0 },
+        bestWalk: { date: "", value: 0 },
         bestMonth: { label: "—", value: 0 },
         bestGymMonth: { label: "—", value: 0 },
         lifetimeVolume: 0,
@@ -90,6 +108,8 @@ export function StatisticsPage() {
     }
     const pushByDate = new Map<string, number>();
     const pullByDate = new Map<string, number>();
+    const runByDate = new Map<string, number>();
+    const walkByDate = new Map<string, number>();
     for (const workout of snapshot.workouts) {
       if (workout.activityType === "pushups") {
         pushByDate.set(
@@ -101,6 +121,18 @@ export function StatisticsPage() {
         pullByDate.set(
           workout.workoutDate,
           (pullByDate.get(workout.workoutDate) ?? 0) + workout.repetitions,
+        );
+      }
+      if (workout.activityType === "run") {
+        runByDate.set(
+          workout.workoutDate,
+          (runByDate.get(workout.workoutDate) ?? 0) + Math.max(0, workout.distanceKm ?? 0),
+        );
+      }
+      if (workout.activityType === "walk") {
+        walkByDate.set(
+          workout.workoutDate,
+          (walkByDate.get(workout.workoutDate) ?? 0) + Math.max(0, workout.distanceKm ?? 0),
         );
       }
     }
@@ -132,6 +164,8 @@ export function StatisticsPage() {
     return {
       bestPushups: best(pushByDate),
       bestPullups: best(pullByDate),
+      bestRun: best(runByDate),
+      bestWalk: best(walkByDate),
       bestMonth,
       bestGymMonth,
       lifetimeVolume,
@@ -151,7 +185,7 @@ export function StatisticsPage() {
         description="Lifetime output, streaks and consistency. Every figure is derived from your manual training records and recalculates the instant a record is added, edited or removed."
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <StatCard
           label="Current Streak"
           value={snapshot.stats.currentStreak}
@@ -184,12 +218,18 @@ export function StatisticsPage() {
           footer="Reps across all active days"
         />
         <StatCard
+          label="Distance"
+          value={formatDistanceKm(snapshot.stats.totalDistanceKm)}
+          icon={Route}
+          accent="#F97316"
+          footer={`${formatNumber(snapshot.stats.totalSteps)} steps`}
+        />
+        <StatCard
           label="Best Month"
           value={snapshot.stats.monthlyMaxActiveDays}
           suffix="days"
           icon={CalendarCheck}
           accent="#22C55E"
-          className="col-span-2 md:col-span-1"
           footer="Most active days in one month"
         />
       </div>
@@ -223,9 +263,11 @@ export function StatisticsPage() {
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             <RangeStat label="Pushups" value={formatNumber(rangeSummary.pushups)} color="#38BDF8" />
             <RangeStat label="Pullups" value={formatNumber(rangeSummary.pullups)} color="#A78BFA" />
+            <RangeStat label="Distance" value={formatDistanceKm(rangeSummary.distanceKm)} color="#F97316" />
+            <RangeStat label="Steps" value={formatNumber(rangeSummary.steps)} color="#14B8A6" />
             <RangeStat label="Active days" value={formatNumber(rangeSummary.activeDays)} color="#22C55E" />
             <RangeStat label="Workouts" value={formatNumber(rangeSummary.workouts)} color="#EAB308" />
           </div>
@@ -243,6 +285,44 @@ export function StatisticsPage() {
               className="mt-4"
             />
           )}
+        </div>
+      </div>
+
+      <div className="panel p-4 sm:p-5">
+        <div className="panel-inner">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="eyebrow">Endurance Output</p>
+              <p className="mt-1 text-[11px] text-mist">
+                Running and walking distance across the selected window
+              </p>
+            </div>
+            <span className="hud-chip flex items-center gap-1">
+              <Route className="h-3 w-3 text-orange-400/80" />
+              {formatDistanceKm(rangeSummary.distanceKm)}
+            </span>
+          </div>
+
+          {rangeSummary.distanceKm > 0 ? (
+            <div className="mt-4">
+              <EnduranceChart data={daily} range={range} />
+            </div>
+          ) : (
+            <div className="mt-4 grid place-items-center rounded-lg border border-dashed border-white/[0.08] bg-white/[0.015] px-4 py-8 text-center">
+              <Footprints className="h-6 w-6 text-mist/35" />
+              <p className="mt-2 text-[12px] font-medium text-ice">No distance logged in this window</p>
+              <p className="mt-1 max-w-sm text-[11px] leading-relaxed text-mist/60">
+                Log a run or walk with your step count and the System will chart the kilometres here.
+              </p>
+            </div>
+          )}
+
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <RangeStat label="Run distance" value={formatDistanceKm(rangeSummary.runDistanceKm)} color="#F97316" />
+            <RangeStat label="Walk distance" value={formatDistanceKm(rangeSummary.walkDistanceKm)} color="#14B8A6" />
+            <RangeStat label="Run days" value={formatNumber(snapshot.stats.totalRunDays)} color="#F97316" />
+            <RangeStat label="Walk days" value={formatNumber(snapshot.stats.totalWalkDays)} color="#14B8A6" />
+          </div>
         </div>
       </div>
 
@@ -264,12 +344,18 @@ export function StatisticsPage() {
         <RecordsPanel
           bestPushups={records.bestPushups}
           bestPullups={records.bestPullups}
+          bestRun={records.bestRun}
+          bestWalk={records.bestWalk}
           bestMonth={records.bestMonth}
           bestGymMonth={records.bestGymMonth}
           lifetimeVolume={records.lifetimeVolume}
           totalPushups={snapshot.stats.totalPushups}
           totalPullups={snapshot.stats.totalPullups}
           totalGymDays={snapshot.stats.totalGymDays}
+          totalDistanceKm={snapshot.stats.totalDistanceKm}
+          totalSteps={snapshot.stats.totalSteps}
+          totalRunDays={snapshot.stats.totalRunDays}
+          totalWalkDays={snapshot.stats.totalWalkDays}
         />
       </div>
 
@@ -277,7 +363,9 @@ export function StatisticsPage() {
         Analytics are computed locally from the same authoritative workout set used for rank and
         achievements. Streaks count consecutive calendar dates with at least one qualifying record.
         A day without a record breaks the chain; there is no manual streak adjustment. Unique gym
-        days gate rank, and each gym session awards 30 XP toward account level.
+        days gate rank, and each gym session awards 30 XP toward account level. Running and walking
+        are converted from steps using your profile height, earn XP and protect your streak, but do
+        not affect Hunter Rank.
       </div>
     </div>
   );
@@ -374,6 +462,96 @@ function DailyChart({ data, range }: { data: DailyPoint[]; range: number }) {
         <span className="flex items-center gap-1.5">
           <span className="h-1.5 w-3 rounded-full bg-[#A78BFA]" /> Pullups
         </span>
+      </div>
+    </div>
+  );
+}
+
+function EnduranceChart({ data, range }: { data: DailyPoint[]; range: number }) {
+  const interval = range <= 7 ? 0 : range <= 30 ? 4 : range <= 90 ? 12 : 45;
+  return (
+    <div className="w-full">
+      <div className="relative h-[200px] w-full sm:h-[220px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 8, right: 6, left: -18, bottom: 0 }} barCategoryGap="20%">
+            <CartesianGrid strokeDasharray="3 6" stroke="rgba(148,163,184,0.08)" vertical={false} />
+            <XAxis
+              dataKey="label"
+              interval={interval}
+              axisLine={false}
+              tickLine={false}
+              padding={{ left: 0, right: 14 }}
+              tick={{ fill: "#8491A5", fontSize: 9.5, fontFamily: "Inter Variable" }}
+              dy={8}
+            />
+            <YAxis
+              axisLine={false}
+              tickLine={false}
+              tick={{ fill: "#8491A5", fontSize: 9.5, fontFamily: "Inter Variable" }}
+              tickFormatter={(value: number) => `${formatCompact(value)}`}
+              width={54}
+            />
+            <Tooltip
+              cursor={{ fill: "rgba(56,189,248,0.06)" }}
+              content={({ active, payload, label }) => {
+                if (!active || !payload || payload.length === 0) return null;
+                const total = payload.reduce((sum, entry) => sum + Number(entry.value ?? 0), 0);
+                return (
+                  <div className="rounded-lg border border-orange-400/20 bg-[#090E18]/95 px-3 py-2 shadow-2xl backdrop-blur-xl">
+                    <p className="font-display text-[9px] uppercase tracking-[0.16em] text-mist">
+                      {label}
+                    </p>
+                    <div className="mt-1.5 space-y-1">
+                      {payload.map((entry) => (
+                        <p key={String(entry.dataKey)} className="flex items-center gap-2 text-[11px]">
+                          <span
+                            className="h-1.5 w-1.5 rounded-full"
+                            style={{ background: entry.color ?? "#F97316" }}
+                          />
+                          <span className="text-mist">{entry.name}</span>
+                          <span className="ml-auto font-display font-semibold text-ice">
+                            {formatDistanceKm(Number(entry.value ?? 0))}
+                          </span>
+                        </p>
+                      ))}
+                      <p className="flex items-center justify-between border-t border-white/10 pt-1 text-[10px] text-mist/60">
+                        <span>Total</span>
+                        <span className="font-display font-semibold text-ice">
+                          {formatDistanceKm(total)}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                );
+              }}
+            />
+            <Bar
+              dataKey="runDistanceKm"
+              name="Running"
+              stackId="distance"
+              fill="#F97316"
+              radius={[0, 0, 0, 0]}
+              isAnimationActive={false}
+            />
+            <Bar
+              dataKey="walkDistanceKm"
+              name="Walking"
+              stackId="distance"
+              fill="#14B8A6"
+              radius={[2, 2, 0, 0]}
+              isAnimationActive={false}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="mt-1 flex items-center gap-4 pl-10 text-[9px] uppercase tracking-[0.12em] text-mist/55">
+        <span className="flex items-center gap-1.5">
+          <span className="h-1.5 w-3 rounded-full bg-[#F97316]" /> Running
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-1.5 w-3 rounded-full bg-[#14B8A6]" /> Walking
+        </span>
+        <span className="ml-auto normal-case tracking-normal text-mist/40">kilometres / day</span>
       </div>
     </div>
   );
@@ -574,12 +752,13 @@ function MonthlyPanel({
         </div>
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[420px] border-collapse text-left">
+          <table className="w-full min-w-[500px] border-collapse text-left">
             <thead>
               <tr className="text-[8.5px] uppercase tracking-[0.14em] text-mist/45">
                 <th className="pb-2 font-medium">Month</th>
                 <th className="pb-2 text-right font-medium">Active</th>
                 <th className="pb-2 text-right font-medium">Gym</th>
+                <th className="pb-2 text-right font-medium">Distance</th>
                 <th className="pb-2 text-right font-medium">Pushups</th>
                 <th className="pb-2 text-right font-medium">Pullups</th>
               </tr>
@@ -595,6 +774,9 @@ function MonthlyPanel({
                   </td>
                   <td className="py-2.5 text-right font-display text-[11px] text-emerald-400">
                     {formatNumber(point.gymDays)}
+                  </td>
+                  <td className="py-2.5 text-right font-display text-[11px] text-orange-400">
+                    {formatDistanceKm(point.distanceKm)}
                   </td>
                   <td className="py-2.5 text-right font-display text-[11px] text-mist/80">
                     {formatNumber(point.pushups)}
@@ -634,21 +816,33 @@ function MonthlyPanel({
 function RecordsPanel({
   bestPushups,
   bestPullups,
+  bestRun,
+  bestWalk,
   bestMonth,
   bestGymMonth,
   lifetimeVolume,
   totalPushups,
   totalPullups,
   totalGymDays,
+  totalDistanceKm,
+  totalSteps,
+  totalRunDays,
+  totalWalkDays,
 }: {
   bestPushups: { date: string; value: number };
   bestPullups: { date: string; value: number };
+  bestRun: { date: string; value: number };
+  bestWalk: { date: string; value: number };
   bestMonth: { label: string; value: number };
   bestGymMonth: { label: string; value: number };
   lifetimeVolume: number;
   totalPushups: number;
   totalPullups: number;
   totalGymDays: number;
+  totalDistanceKm: number;
+  totalSteps: number;
+  totalRunDays: number;
+  totalWalkDays: number;
 }) {
   return (
     <div className="panel p-4 sm:p-5">
@@ -673,6 +867,18 @@ function RecordsPanel({
             value={bestPullups.value > 0 ? `${formatNumber(bestPullups.value)} reps` : "—"}
             hint={bestPullups.date ? formatDateKey(bestPullups.date) : "No records yet"}
             color="#A78BFA"
+          />
+          <RecordRow
+            label="Longest run day"
+            value={bestRun.value > 0 ? formatDistanceKm(bestRun.value) : "—"}
+            hint={bestRun.date ? formatDateKey(bestRun.date) : "No records yet"}
+            color="#F97316"
+          />
+          <RecordRow
+            label="Longest walk day"
+            value={bestWalk.value > 0 ? formatDistanceKm(bestWalk.value) : "—"}
+            hint={bestWalk.date ? formatDateKey(bestWalk.date) : "No records yet"}
+            color="#14B8A6"
           />
           <RecordRow
             label="Most active month"
@@ -722,6 +928,25 @@ function RecordsPanel({
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               {formatNumber(totalGymDays)} gym days
             </span>
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="rounded-lg border border-orange-400/15 bg-orange-400/[0.04] px-3 py-2.5">
+            <p className="text-[8px] uppercase tracking-[0.14em] text-mist/50">Lifetime distance</p>
+            <p className="mt-1 font-display text-[14px] font-semibold text-orange-300">
+              {formatDistanceKm(totalDistanceKm)}
+            </p>
+            <p className="mt-0.5 text-[9px] text-mist/50">
+              {totalRunDays} run · {totalWalkDays} walk days
+            </p>
+          </div>
+          <div className="rounded-lg border border-teal-400/15 bg-teal-400/[0.04] px-3 py-2.5">
+            <p className="text-[8px] uppercase tracking-[0.14em] text-mist/50">Lifetime steps</p>
+            <p className="mt-1 font-display text-[14px] font-semibold text-teal-300">
+              {formatNumber(totalSteps)}
+            </p>
+            <p className="mt-0.5 text-[9px] text-mist/50">derived from height &amp; activity</p>
           </div>
         </div>
       </div>

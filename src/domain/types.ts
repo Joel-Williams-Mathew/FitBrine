@@ -1,4 +1,7 @@
-export type ActivityType = "pushups" | "pullups" | "gym";
+export type ActivityType = "pushups" | "pullups" | "gym" | "run" | "walk";
+
+/** Activities measured by distance and steps rather than repetitions. */
+export type DistanceActivityType = Extract<ActivityType, "run" | "walk">;
 
 export type FitnessGoal =
   | "build_strength"
@@ -29,8 +32,14 @@ export interface Workout {
   userId: string;
   activityType: ActivityType;
   exerciseName: string;
-  /** 0 for gym workouts. Always a positive integer otherwise. */
+  /** 0 for gym, run and walk workouts. Always a positive integer otherwise. */
   repetitions: number;
+  /** Distance in kilometres for run/walk records. 0 for strength activities. */
+  distanceKm: number;
+  /** Step count for run/walk records. 0 for strength activities. */
+  steps: number;
+  /** Duration in minutes for run/walk records. 0 when it was not recorded. */
+  durationMinutes: number;
   /** Local calendar date, YYYY-MM-DD. */
   workoutDate: string;
   notes: string;
@@ -42,6 +51,9 @@ export interface WorkoutInput {
   activityType: ActivityType;
   exerciseName: string;
   repetitions: number;
+  distanceKm: number;
+  steps: number;
+  durationMinutes: number;
   workoutDate: string;
   notes: string;
 }
@@ -50,6 +62,14 @@ export interface FitnessStats {
   totalPushups: number;
   totalPullups: number;
   totalGymDays: number;
+  /** Lifetime running + walking distance, rounded to 2 decimals. */
+  totalDistanceKm: number;
+  /** Lifetime running + walking steps. */
+  totalSteps: number;
+  totalRunDistanceKm: number;
+  totalWalkDistanceKm: number;
+  totalRunDays: number;
+  totalWalkDays: number;
   totalActiveDays: number;
   currentStreak: number;
   longestStreak: number;
