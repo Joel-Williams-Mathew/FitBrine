@@ -21,6 +21,9 @@ const ForgotPasswordPage = lazy(() =>
 const LoginPage = lazy(() =>
   import("@/pages/LoginPage").then((module) => ({ default: module.LoginPage })),
 );
+const LeaderboardPage = lazy(() =>
+  import("@/pages/LeaderboardPage").then((module) => ({ default: module.LeaderboardPage })),
+);
 const NotFoundPage = lazy(() =>
   import("@/pages/NotFoundPage").then((module) => ({ default: module.NotFoundPage })),
 );
@@ -76,6 +79,7 @@ export function App() {
               <Route path="/workouts" element={<WorkoutsPage />} />
               <Route path="/rank" element={<RankProgressPage />} />
               <Route path="/achievements" element={<AchievementsPage />} />
+              <Route path="/leaderboard" element={<LeaderboardPage />} />
               <Route path="/stats" element={<StatisticsPage />} />
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/settings" element={<SettingsPage />} />

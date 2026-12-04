@@ -1,3 +1,4 @@
+import type { LeaderboardEntry } from "@/domain/leaderboard";
 import type {
   AuthSession,
   HunterSnapshot,
@@ -41,6 +42,12 @@ export interface HunterRepository {
 
   /** Public aggregate counter used on the landing page. Never exposes identities. */
   getSystemStats(): Promise<SystemStats>;
+
+  /**
+   * Authenticated-only rankings. Returns training identities only — never
+   * email, bio, age, body metrics or any other profile field.
+   */
+  getLeaderboard(): Promise<LeaderboardEntry[]>;
 
   getSession(): Promise<AuthSession | null>;
   signIn(email: string, password: string): Promise<AuthSession>;

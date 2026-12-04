@@ -5,6 +5,7 @@ import {
 } from "@/domain/achievements";
 import { getNewlyUnlocked, type AchievementContext } from "@/domain/achievementEngine";
 import { parseHunterArchive, workoutKey } from "@/domain/archive";
+import type { LeaderboardEntry } from "@/domain/leaderboard";
 import { calculateRankIndex } from "@/domain/rankEngine";
 import { getRankStage, rankName } from "@/domain/ranks";
 import { computeStats, getTripleThreatDates } from "@/domain/stats";
@@ -25,7 +26,7 @@ import type {
   XpRecord,
 } from "@/domain/types";
 import { isDuplicateWorkout, validateWorkout } from "@/domain/validation";
-import { XP_CONFIG, makeXpRecord, xpForAchievement, xpForWorkout } from "@/domain/xp";
+import { XP_CONFIG, makeXpRecord, totalXp, xpForAchievement, xpForWorkout } from "@/domain/xp";
 import { resizeImageToDataUrl } from "@/lib/images";
 import { hashPassword, uid } from "@/lib/utils";
 import {
@@ -207,6 +208,31 @@ export class LocalRepository implements HunterRepository {
   async getSystemStats(): Promise<SystemStats> {
     // Re-read so the census reflects accounts created in another tab.
     return { hunters: this.readDb().users.length };
+  }
+
+  async getLeaderboard(): Promise<LeaderboardEntry[]> {
+    // Local Mode can only rank accounts stored in this browser.
+    const db = this.readDb();
+    return db.profiles.map((profile) => {
+      const workouts = db.workouts.filter((workout) => workout.userId === profile.userId);
+      const stats = computeStats(workouts);
+      return {
+        username: profile.username,
+        avatarUrl: profile.avatarUrl,
+        stageIndex: db.rankSnapshots[profile.userId] ?? calculateRankIndex(stats),
+        xp: totalXp(db.xpRecords.filter((record) => record.userId === profile.userId)),
+        pushups: stats.totalPushups,
+        pullups: stats.totalPullups,
+        gymDays: stats.totalGymDays,
+        activeDays: stats.totalActiveDays,
+        currentStreak: stats.currentStreak,
+        longestStreak: stats.longestStreak,
+        workouts: stats.totalWorkouts,
+        achievements: db.userAchievements.filter(
+          (entry) => entry.userId === profile.userId,
+        ).length,
+      };
+    });
   }
 
   async signIn(email: string, password: string): Promise<AuthSession> {
