@@ -1,7 +1,6 @@
 import type { AuthError, User } from "@supabase/supabase-js";
 import { computeStats } from "@/domain/stats";
 import { parseHunterArchive } from "@/domain/archive";
-import { normaliseLeaderboard, type LeaderboardEntry } from "@/domain/leaderboard";
 import type {
   ActivityType,
   AuthSession,
@@ -232,23 +231,6 @@ export class SupabaseRepository implements HunterRepository {
     const payload = data as { hunters?: number } | number | null;
     const raw = typeof payload === "number" ? payload : Number(payload?.hunters ?? 0);
     return { hunters: Number.isFinite(raw) ? Math.max(0, Math.trunc(raw)) : 0 };
-  }
-
-  async getLeaderboard(): Promise<LeaderboardEntry[]> {
-    const { data, error } = await this.client().rpc("get_leaderboard");
-    if (error) {
-      if (
-        error.code === "PGRST202" ||
-        /could not find the function/i.test(error.message ?? "")
-      ) {
-        throw new RepositoryError(
-          "LEADERBOARD_UNAVAILABLE",
-          "The global leaderboard is not enabled on this project yet. Run supabase/leaderboard.sql in the Supabase SQL Editor, then refresh.",
-        );
-      }
-      fail(error, "Could not load the global leaderboard.");
-    }
-    return normaliseLeaderboard(data);
   }
 
   async signIn(email: string, password: string): Promise<AuthSession> {

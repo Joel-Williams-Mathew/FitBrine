@@ -55,9 +55,6 @@ playable **Local Hunter Mode** so it runs with zero configuration.
   six-month breakdown, discipline metrics, personal records and lifetime distribution.
 - Achievements: 31 visible records + 1 sealed record, seven rarities, filters, progress rings
   and detail dossiers.
-- Leaderboard: authenticated global rankings by rank, XP, pushups, pullups, gym days or current
-  streak, with your position highlighted. Supabase mode uses a privacy-safe `get_leaderboard()`
-  RPC (name, avatar, rank and totals only); local mode ranks accounts in the browser.
 - Hunter profile with avatar upload, identity fields and full service record.
 - Settings: notification preferences, password change, JSON export/import and sign-out.
 
@@ -148,7 +145,6 @@ It creates:
 | `user_settings` | Notification preferences |
 | `recalculate_hunter()` | Server-side rank/stats/achievement engine |
 | `get_public_stats()` | Aggregate-only registered Hunter count for the landing page |
-| `get_leaderboard()` | Authenticated rankings; training identity and totals only |
 | `avatars` bucket | Public avatar storage with per-user write policies |
 
 It also installs:
@@ -157,10 +153,6 @@ It also installs:
 - A trigger creating profile, settings, rank state and stats when a user signs up.
 - A safety-net trigger recalculating after workout changes.
 - Read-only grants on all derived tables for clients.
-
-> **Upgrading an existing project:** if you applied an earlier version of `schema.sql`, run
-> [`supabase/leaderboard.sql`](supabase/leaderboard.sql) once in the SQL Editor to add the
-> `get_leaderboard()` RPC. It is idempotent.
 
 ### 3. Configure authentication
 

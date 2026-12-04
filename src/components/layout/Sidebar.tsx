@@ -7,7 +7,6 @@ import {
   Settings,
   Trophy,
   User,
-  Users,
 } from "lucide-react";
 import { getRankProgress } from "@/domain/rankEngine";
 import { UNMEASURABLE } from "@/domain/ranks";
@@ -23,7 +22,6 @@ const NAV_ITEMS = [
   { to: "/workouts", label: "Workout Log", icon: Dumbbell },
   { to: "/rank", label: "Rank Progress", icon: Gauge },
   { to: "/achievements", label: "Achievements", icon: Trophy },
-  { to: "/leaderboard", label: "Leaderboard", icon: Users },
   { to: "/stats", label: "Statistics", icon: BarChart3 },
   { to: "/profile", label: "Hunter Profile", icon: User },
   { to: "/settings", label: "Settings", icon: Settings },

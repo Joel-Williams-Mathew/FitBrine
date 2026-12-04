@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from "react";
 import { RARITIES, getAchievement, type AchievementDef } from "@/domain/achievements";
-import type { LeaderboardEntry } from "@/domain/leaderboard";
 import { getRankStage } from "@/domain/ranks";
 import type {
   AppNotification,
@@ -56,7 +55,6 @@ interface HunterContextValue {
   resetPassword: (token: string | null, newPassword: string) => Promise<void>;
   exportData: () => Promise<unknown>;
   importData: (payload: unknown) => Promise<HunterSnapshot>;
-  getLeaderboard: () => Promise<LeaderboardEntry[]>;
   markNotificationsRead: () => void;
   dismissPromotion: () => void;
 }
@@ -438,8 +436,6 @@ export function HunterProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const getLeaderboard = useCallback(async () => repository.getLeaderboard(), []);
-
   const notifications = useMemo<AppNotification[]>(() => {
     if (!snapshot) return [];
     const items: AppNotification[] = [];
@@ -520,7 +516,6 @@ export function HunterProvider({ children }: { children: ReactNode }) {
     resetPassword,
     exportData,
     importData,
-    getLeaderboard,
     markNotificationsRead,
     dismissPromotion,
   };
