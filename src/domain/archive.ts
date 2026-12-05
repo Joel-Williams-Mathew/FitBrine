@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ProfilePatch, SettingsPatch, WorkoutInput } from "./types";
 import { workoutSchema } from "./validation";
+import { normaliseWeeklyTargets } from "./weekly";
 
 /**
  * Upper bound for a single archive import. Keeps hostile or accidental files
@@ -40,6 +41,16 @@ const importSettingsSchema = z
     achievementNotifications: z.boolean().optional(),
     streakNotifications: z.boolean().optional(),
     weeklySummary: z.boolean().optional(),
+    weeklyTargets: z
+      .object({
+        pushups: z.number().optional(),
+        pullups: z.number().optional(),
+        gym: z.number().optional(),
+        run: z.number().optional(),
+        walk: z.number().optional(),
+      })
+      .partial()
+      .optional(),
   })
   .partial()
   .passthrough();
@@ -105,6 +116,9 @@ function buildSettings(value: z.infer<typeof importSettingsSchema> | undefined):
   }
   if (value.streakNotifications !== undefined) patch.streakNotifications = value.streakNotifications;
   if (value.weeklySummary !== undefined) patch.weeklySummary = value.weeklySummary;
+  if (value.weeklyTargets !== undefined) {
+    patch.weeklyTargets = normaliseWeeklyTargets(value.weeklyTargets);
+  }
   return patch;
 }
 

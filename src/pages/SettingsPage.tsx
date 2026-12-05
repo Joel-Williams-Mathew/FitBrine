@@ -15,12 +15,20 @@ import {
   Mail,
   ShieldAlert,
   ShieldCheck,
+  Target,
   Upload,
   UserCog,
 } from "lucide-react";
 import { useHunter } from "@/context/HunterContext";
-import { RepositoryError } from "@/data";
+import { RepositoryError, friendlyError } from "@/data";
 import { totalXp } from "@/domain/xp";
+import {
+  WEEKLY_TARGET_KEYS,
+  WEEKLY_TARGET_META,
+  hasWeeklyTargets,
+  normaliseWeeklyTargets,
+} from "@/domain/weekly";
+import type { WeeklyTargets } from "@/domain/types";
 import { changePasswordSchema, fieldErrors } from "@/domain/validation";
 import { useToast } from "@/context/ToastContext";
 import { formatDateTime, todayKey } from "@/lib/dates";
@@ -55,6 +63,11 @@ export function SettingsPage() {
     confirmPassword: "",
   });
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
+  const [targets, setTargets] = useState<WeeklyTargets>(() =>
+    normaliseWeeklyTargets(snapshot?.settings.weeklyTargets),
+  );
+  const [targetsSaving, setTargetsSaving] = useState(false);
+  const [targetsError, setTargetsError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -149,6 +162,28 @@ export function SettingsPage() {
     } finally {
       setSigningOut(false);
     }
+  };
+
+  const handleTargetsSave = async () => {
+    setTargetsSaving(true);
+    setTargetsError(null);
+    try {
+      await updateSettings({ weeklyTargets: normaliseWeeklyTargets(targets) });
+    } catch (error) {
+      setTargetsError(friendlyError(error));
+    } finally {
+      setTargetsSaving(false);
+    }
+  };
+
+  const setTarget = (key: keyof WeeklyTargets, raw: string) => {
+    const parsed = Number(raw);
+    const meta = WEEKLY_TARGET_META[key];
+    const value = Number.isFinite(parsed)
+      ? Math.min(meta.max, Math.max(0, Math.round(parsed)))
+      : 0;
+    setTargets((current) => ({ ...current, [key]: value }));
+    setTargetsError(null);
   };
 
   return (
@@ -287,6 +322,83 @@ export function SettingsPage() {
             <p className="mt-4 text-[9px] uppercase tracking-[0.11em] text-mist/35">
               Notification preferences never affect rank or achievement eligibility.
             </p>
+          </div>
+        </section>
+
+        <section className="panel p-4 sm:p-5">
+          <div className="panel-inner">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="eyebrow flex items-center gap-2">
+                  <Target className="h-3 w-3" /> Weekly Targets
+                </p>
+                <p className="mt-1 text-[11px] text-mist">
+                  Private Monday–Sunday goals. Set 0 to disable a target.
+                </p>
+              </div>
+              <span className="hud-chip">
+                {hasWeeklyTargets(targets) ? "Active" : "Off"}
+              </span>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {WEEKLY_TARGET_KEYS.map((key) => {
+                const meta = WEEKLY_TARGET_META[key];
+                return (
+                  <label key={key} className="block">
+                    <span className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-ice">{meta.label}</span>
+                      <span className="text-[9px] uppercase tracking-[0.1em] text-mist/40">
+                        {meta.unit}
+                      </span>
+                    </span>
+                    <div className="relative">
+                      <Input
+                        type="number"
+                        min={0}
+                        max={meta.max}
+                        step={meta.step}
+                        value={targets[key]}
+                        onChange={(event) => setTarget(key, event.target.value)}
+                        aria-label={`${meta.label} weekly target`}
+                      />
+                      <span
+                        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[9px] font-semibold uppercase tracking-[0.1em]"
+                        style={{ color: meta.color }}
+                      >
+                        {meta.unitShort}
+                      </span>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+
+            {targetsError ? (
+              <p className="mt-3 rounded-lg border border-red-400/25 bg-red-500/[0.07] px-3 py-2 text-[11px] text-red-200">
+                {targetsError}
+              </p>
+            ) : null}
+
+            <div className="mt-4 flex flex-col gap-2 border-t border-white/[0.06] pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[9px] uppercase tracking-[0.1em] text-mist/35">
+                Targets never affect Hunter Rank.
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setTargets(normaliseWeeklyTargets(null))}
+                  disabled={targetsSaving || !hasWeeklyTargets(targets)}
+                >
+                  Clear
+                </Button>
+                <Button type="button" size="sm" onClick={handleTargetsSave} loading={targetsSaving}>
+                  <Check className="h-3.5 w-3.5" /> Save Targets
+                </Button>
+              </div>
+            </div>
           </div>
         </section>
 

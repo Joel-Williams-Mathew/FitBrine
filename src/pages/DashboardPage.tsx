@@ -29,6 +29,7 @@ import { SystemBanner } from "@/components/hunter/SystemBanner";
 import { AchievementPreview } from "@/components/hunter/AchievementPreview";
 import { RecentActivity } from "@/components/hunter/RecentActivity";
 import { SystemFeed } from "@/components/hunter/SystemFeed";
+import { WeeklyTargetsPanel } from "@/components/hunter/WeeklyTargetsPanel";
 import { ProgressionChart } from "@/components/charts/ProgressionChart";
 import { StatCard } from "@/components/ui/StatCard";
 import { Button } from "@/components/ui/Button";
@@ -177,6 +178,11 @@ export function DashboardPage() {
           onQuickAdd={openQuickAdd}
         />
       </div>
+
+      <WeeklyTargetsPanel
+        targets={snapshot.settings.weeklyTargets}
+        workouts={snapshot.workouts}
+      />
 
       <SystemBanner snapshot={snapshot} />
 

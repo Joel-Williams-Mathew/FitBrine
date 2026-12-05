@@ -1,6 +1,7 @@
 import type { AuthError, User } from "@supabase/supabase-js";
 import { computeStats } from "@/domain/stats";
 import { parseHunterArchive } from "@/domain/archive";
+import { normaliseWeeklyTargets } from "@/domain/weekly";
 import type {
   ActivityType,
   AuthSession,
@@ -111,6 +112,7 @@ interface SettingsRow {
   achievement_notifications: boolean;
   streak_notifications: boolean;
   weekly_summary: boolean;
+  weekly_targets?: Partial<Record<"pushups" | "pullups" | "gym" | "run" | "walk", number>> | null;
   updated_at: string;
 }
 
@@ -225,6 +227,7 @@ function mapSettings(row: SettingsRow | null, userId: string): UserSettings {
     achievementNotifications: row?.achievement_notifications ?? true,
     streakNotifications: row?.streak_notifications ?? true,
     weeklySummary: row?.weekly_summary ?? true,
+    weeklyTargets: normaliseWeeklyTargets(row?.weekly_targets),
     updatedAt: row?.updated_at ?? new Date().toISOString(),
   };
 }
@@ -574,6 +577,8 @@ export class SupabaseRepository implements HunterRepository {
     if (patch.streakNotifications !== undefined)
       update.streak_notifications = patch.streakNotifications;
     if (patch.weeklySummary !== undefined) update.weekly_summary = patch.weeklySummary;
+    if (patch.weeklyTargets !== undefined)
+      update.weekly_targets = normaliseWeeklyTargets(patch.weeklyTargets);
 
     const { error } = await this.client()
       .from("user_settings")

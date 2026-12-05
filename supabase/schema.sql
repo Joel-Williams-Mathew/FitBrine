@@ -266,8 +266,12 @@ create table if not exists public.user_settings (
   achievement_notifications boolean not null default true,
   streak_notifications      boolean not null default true,
   weekly_summary            boolean not null default true,
+  weekly_targets            jsonb not null default '{}'::jsonb,
   updated_at                timestamptz not null default now()
 );
+
+-- Upgrade path for databases created before weekly targets existed.
+alter table public.user_settings add column if not exists weekly_targets jsonb not null default '{}'::jsonb;
 
 -- ============================================================================
 --  4. Seed: the 24-stage ladder

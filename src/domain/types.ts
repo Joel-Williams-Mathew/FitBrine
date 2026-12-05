@@ -12,6 +12,19 @@ export type FitnessGoal =
 
 export type ExperienceLevel = "beginner" | "intermediate" | "advanced" | "elite";
 
+/**
+ * Self-set weekly goals. Units:
+ * pushups/pullups = repetitions, gym = unique gym days, run/walk = kilometres.
+ * A value of 0 disables that target.
+ */
+export interface WeeklyTargets {
+  pushups: number;
+  pullups: number;
+  gym: number;
+  run: number;
+  walk: number;
+}
+
 export interface HunterProfile {
   id: string;
   userId: string;
@@ -116,6 +129,7 @@ export interface UserSettings {
   achievementNotifications: boolean;
   streakNotifications: boolean;
   weeklySummary: boolean;
+  weeklyTargets: WeeklyTargets;
   updatedAt: string;
 }
 
@@ -162,6 +176,7 @@ export interface SettingsPatch {
   achievementNotifications?: boolean;
   streakNotifications?: boolean;
   weeklySummary?: boolean;
+  weeklyTargets?: WeeklyTargets;
 }
 
 export interface AppNotification {

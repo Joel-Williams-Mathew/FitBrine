@@ -8,6 +8,7 @@ import { parseHunterArchive, workoutKey } from "@/domain/archive";
 import { calculateRankIndex } from "@/domain/rankEngine";
 import { getRankStage, rankName } from "@/domain/ranks";
 import { computeStats, getTripleThreatDates } from "@/domain/stats";
+import { DEFAULT_WEEKLY_TARGETS, normaliseWeeklyTargets } from "@/domain/weekly";
 import type {
   AuthSession,
   FitnessGoal,
@@ -102,6 +103,7 @@ function defaultSettings(userId: string): UserSettings {
     achievementNotifications: true,
     streakNotifications: true,
     weeklySummary: true,
+    weeklyTargets: { ...DEFAULT_WEEKLY_TARGETS },
     updatedAt: new Date().toISOString(),
   };
 }
@@ -140,10 +142,17 @@ export class LocalRepository implements HunterRepository {
             durationMinutes: workout.durationMinutes ?? 0,
           }))
         : [];
+      const settings = Array.isArray(parsed.settings)
+        ? parsed.settings.map((setting) => ({
+            ...setting,
+            weeklyTargets: normaliseWeeklyTargets(setting.weeklyTargets),
+          }))
+        : [];
       return {
         ...emptyDb(),
         ...parsed,
         workouts,
+        settings,
         version: DB_VERSION,
         rankSnapshots: parsed.rankSnapshots ?? {},
       };
@@ -598,7 +607,10 @@ export class LocalRepository implements HunterRepository {
   async updateSettings(patch: SettingsPatch): Promise<HunterSnapshot> {
     const userId = this.requireUserId();
     const settings = this.settingsFor(userId);
-    Object.assign(settings, patch, { updatedAt: new Date().toISOString() });
+    Object.assign(settings, patch, {
+      weeklyTargets: normaliseWeeklyTargets(patch.weeklyTargets ?? settings.weeklyTargets),
+      updatedAt: new Date().toISOString(),
+    });
     this.persist();
     return this.loadSnapshot();
   }
