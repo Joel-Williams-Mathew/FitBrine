@@ -16,6 +16,8 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -28,6 +30,15 @@ import {
   buildMonthlySeries,
   type DailyPoint,
 } from "@/domain/stats";
+import {
+  buildEnduranceSummary,
+  buildPaceSeries,
+  buildWeeklyDistanceSeries,
+  formatPaceSeconds,
+  type EnduranceSummary,
+  type PacePoint,
+  type WeeklyDistancePoint,
+} from "@/domain/endurance";
 import { formatDateKey, monthLabel, todayKey } from "@/lib/dates";
 import { formatDistanceKm } from "@/domain/stride";
 import { cn, formatCompact, formatNumber } from "@/lib/utils";
@@ -63,6 +74,23 @@ export function StatisticsPage() {
   );
   const monthly = useMemo(
     () => (snapshot ? buildMonthlySeries(snapshot.workouts, 6) : []),
+    [snapshot],
+  );
+
+  const endurance = useMemo(
+    () => buildEnduranceSummary(snapshot?.workouts ?? []),
+    [snapshot],
+  );
+  const weeklyDistance = useMemo(
+    () => buildWeeklyDistanceSeries(snapshot?.workouts ?? [], 12),
+    [snapshot],
+  );
+  const runPace = useMemo(
+    () => buildPaceSeries(snapshot?.workouts ?? [], "run", 40),
+    [snapshot],
+  );
+  const walkPace = useMemo(
+    () => buildPaceSeries(snapshot?.workouts ?? [], "walk", 40),
     [snapshot],
   );
 
@@ -326,6 +354,13 @@ export function StatisticsPage() {
         </div>
       </div>
 
+      <EnduranceDepthPanel
+        summary={endurance}
+        weeklyDistance={weeklyDistance}
+        runPace={runPace}
+        walkPace={walkPace}
+      />
+
       <div className="grid gap-4 xl:grid-cols-[1.55fr_1fr]">
         <HeatmapPanel workouts={snapshot.workouts} />
         <ConsistencyPanel
@@ -553,6 +588,359 @@ function EnduranceChart({ data, range }: { data: DailyPoint[]; range: number }) 
         </span>
         <span className="ml-auto normal-case tracking-normal text-mist/40">kilometres / day</span>
       </div>
+    </div>
+  );
+}
+
+function EnduranceDepthPanel({
+  summary,
+  weeklyDistance,
+  runPace,
+  walkPace,
+}: {
+  summary: EnduranceSummary;
+  weeklyDistance: WeeklyDistancePoint[];
+  runPace: PacePoint[];
+  walkPace: PacePoint[];
+}) {
+  const sessions = summary.runSessions + summary.walkSessions;
+  return (
+    <div className="panel p-4 sm:p-5">
+      <div className="panel-inner">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="eyebrow">Endurance Depth</p>
+            <p className="mt-1 text-[11px] text-mist">
+              Pace trends, weekly distance and personal bests from your timed runs and walks.
+            </p>
+          </div>
+          <span className="hud-chip flex items-center gap-1">
+            <Route className="h-3 w-3 text-orange-400/80" />
+            {formatNumber(sessions)} sessions
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <EnduranceStat
+            label="Longest run"
+            value={summary.longestRun ? formatDistanceKm(summary.longestRun.distanceKm) : "—"}
+            hint={
+              summary.longestRun
+                ? formatDateKey(summary.longestRun.date)
+                : "No runs recorded yet"
+            }
+            color="#F97316"
+          />
+          <EnduranceStat
+            label="Longest walk"
+            value={summary.longestWalk ? formatDistanceKm(summary.longestWalk.distanceKm) : "—"}
+            hint={
+              summary.longestWalk
+                ? formatDateKey(summary.longestWalk.date)
+                : "No walks recorded yet"
+            }
+            color="#14B8A6"
+          />
+          <EnduranceStat
+            label="Best run pace"
+            value={summary.bestRunPace?.pace ?? "—"}
+            hint={
+              summary.bestRunPace
+                ? `${formatDistanceKm(summary.bestRunPace.distanceKm)} · ${formatDateKey(
+                    summary.bestRunPace.date,
+                  )}`
+                : "Add a run duration to unlock pace"
+            }
+            color="#38BDF8"
+          />
+          <EnduranceStat
+            label="Best 5K+ pace"
+            value={summary.best5kPace?.pace ?? "—"}
+            hint={
+              summary.best5kPace
+                ? `Average pace of a ${formatDistanceKm(summary.best5kPace.distanceKm)} run`
+                : "Log a 5 km+ run with duration"
+            }
+            color="#EAB308"
+          />
+        </div>
+
+        <div className="mt-4 grid gap-4 xl:grid-cols-2">
+          <WeeklyDistanceChart data={weeklyDistance} />
+          <PaceTrendChart runPace={runPace} walkPace={walkPace} />
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <MiniEnduranceMetric
+            label="Avg run pace"
+            value={
+              summary.averageRunPaceSeconds !== null
+                ? formatPaceSeconds(summary.averageRunPaceSeconds)
+                : "—"
+            }
+          />
+          <MiniEnduranceMetric
+            label="Avg walk pace"
+            value={
+              summary.averageWalkPaceSeconds !== null
+                ? formatPaceSeconds(summary.averageWalkPaceSeconds)
+                : "—"
+            }
+          />
+          <MiniEnduranceMetric
+            label="Timed sessions"
+            value={`${formatNumber(summary.timedSessions)} of ${formatNumber(sessions)}`}
+          />
+          <MiniEnduranceMetric
+            label="Time moving"
+            value={
+              summary.totalDurationMinutes > 0
+                ? `${formatNumber(Math.round(summary.totalDurationMinutes / 60))} h`
+                : "—"
+            }
+          />
+        </div>
+
+        <p className="mt-3 text-[9px] leading-relaxed text-mist/40">
+          No GPS splits are stored, so “best 5K+” is the fastest average pace of any run covering at
+          least 5 km — not a measured 5 km split.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function EnduranceStat({
+  label,
+  value,
+  hint,
+  color,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  color: string;
+}) {
+  return (
+    <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+      <p className="text-[8px] uppercase tracking-[0.14em] text-mist/50">{label}</p>
+      <p className="mt-1 font-display text-[14px] font-semibold" style={{ color }}>
+        {value}
+      </p>
+      <p className="mt-0.5 truncate text-[9px] text-mist/45">{hint}</p>
+    </div>
+  );
+}
+
+function MiniEnduranceMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-white/[0.05] bg-black/15 px-2 py-2 text-center">
+      <p className="font-display text-[11px] font-semibold text-ice">{value}</p>
+      <p className="mt-0.5 text-[7.5px] uppercase tracking-[0.12em] text-mist/50">{label}</p>
+    </div>
+  );
+}
+
+function WeeklyDistanceChart({ data }: { data: WeeklyDistancePoint[] }) {
+  const total = data.reduce((sum, point) => sum + point.distanceKm, 0);
+  return (
+    <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="eyebrow">Weekly Distance</p>
+          <p className="mt-1 text-[10px] text-mist/60">Last 12 weeks · Monday-based</p>
+        </div>
+        <span className="hud-chip">{formatDistanceKm(total)}</span>
+      </div>
+
+      {total > 0 ? (
+        <>
+          <div className="mt-3 h-[196px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={data} margin={{ top: 6, right: 4, left: -20, bottom: 0 }} barCategoryGap="22%">
+                <CartesianGrid strokeDasharray="3 6" stroke="rgba(148,163,184,0.08)" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  interval={2}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: "#8491A5", fontSize: 9, fontFamily: "Inter Variable" }}
+                  dy={6}
+                />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: "#8491A5", fontSize: 9, fontFamily: "Inter Variable" }}
+                  tickFormatter={(value: number) => formatCompact(value)}
+                  width={46}
+                />
+                <Tooltip
+                  cursor={{ fill: "rgba(56,189,248,0.05)" }}
+                  content={({ active, payload, label }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const totalWeek = payload.reduce((sum, entry) => sum + Number(entry.value ?? 0), 0);
+                    return (
+                      <div className="rounded-lg border border-orange-400/20 bg-[#090E18]/95 px-3 py-2 shadow-2xl backdrop-blur-xl">
+                        <p className="font-display text-[9px] uppercase tracking-[0.16em] text-mist">
+                          Week of {label}
+                        </p>
+                        <div className="mt-1.5 space-y-1">
+                          {payload.map((entry) => (
+                            <p key={String(entry.dataKey)} className="flex items-center gap-2 text-[11px]">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ background: entry.color ?? "#F97316" }}
+                              />
+                              <span className="text-mist">{entry.name}</span>
+                              <span className="ml-auto font-display font-semibold text-ice">
+                                {formatDistanceKm(Number(entry.value ?? 0))}
+                              </span>
+                            </p>
+                          ))}
+                          <p className="flex items-center justify-between border-t border-white/10 pt-1 text-[10px] text-mist/60">
+                            <span>Total</span>
+                            <span className="font-display font-semibold text-ice">
+                              {formatDistanceKm(totalWeek)}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar dataKey="runDistanceKm" name="Running" stackId="week" fill="#F97316" isAnimationActive={false} />
+                <Bar
+                  dataKey="walkDistanceKm"
+                  name="Walking"
+                  stackId="week"
+                  fill="#14B8A6"
+                  radius={[2, 2, 0, 0]}
+                  isAnimationActive={false}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="mt-1 flex items-center gap-4 pl-8 text-[9px] uppercase tracking-[0.12em] text-mist/55">
+            <span className="flex items-center gap-1.5">
+              <span className="h-1.5 w-3 rounded-full bg-[#F97316]" /> Running
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-1.5 w-3 rounded-full bg-[#14B8A6]" /> Walking
+            </span>
+          </div>
+        </>
+      ) : (
+        <div className="mt-3 grid place-items-center rounded-lg border border-dashed border-white/[0.08] bg-white/[0.01] px-4 py-10 text-center">
+          <Footprints className="h-5 w-5 text-mist/30" />
+          <p className="mt-2 text-[11px] text-mist/60">No weekly distance yet.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PaceTrendChart({ runPace, walkPace }: { runPace: PacePoint[]; walkPace: PacePoint[] }) {
+  const [type, setType] = useState<"run" | "walk">("run");
+  const data = type === "run" ? runPace : walkPace;
+  const color = type === "run" ? "#F97316" : "#14B8A6";
+
+  return (
+    <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="eyebrow">Pace Trend</p>
+          <p className="mt-1 text-[10px] text-mist/60">Lower is faster · timed sessions only</p>
+        </div>
+        <div className="flex items-center gap-1 rounded-lg border border-white/[0.07] bg-black/20 p-0.5">
+          {(["run", "walk"] as const).map((entry) => (
+            <button
+              key={entry}
+              type="button"
+              onClick={() => setType(entry)}
+              aria-pressed={type === entry}
+              className={cn(
+                "focus-ring rounded-md px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.1em] transition",
+                type === entry ? "bg-white/10 text-ice" : "text-mist/55 hover:text-ice",
+              )}
+            >
+              {entry}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {data.length > 0 ? (
+        <>
+          <div className="mt-3 h-[196px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={data} margin={{ top: 6, right: 6, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 6" stroke="rgba(148,163,184,0.08)" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  interval="preserveStartEnd"
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: "#8491A5", fontSize: 9, fontFamily: "Inter Variable" }}
+                  dy={6}
+                />
+                <YAxis
+                  reversed
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: "#8491A5", fontSize: 9, fontFamily: "Inter Variable" }}
+                  tickFormatter={(value: number) => formatPaceSeconds(value).replace(" /km", "")}
+                  width={48}
+                />
+                <Tooltip
+                  cursor={{ stroke: "rgba(148,163,184,0.2)", strokeDasharray: "3 3" }}
+                  content={({ active, payload }) => {
+                    if (!active || !payload || payload.length === 0) return null;
+                    const point = payload[0]?.payload as PacePoint | undefined;
+                    if (!point) return null;
+                    return (
+                      <div className="rounded-lg border border-white/15 bg-[#090E18]/95 px-3 py-2 shadow-2xl backdrop-blur-xl">
+                        <p className="font-display text-[9px] uppercase tracking-[0.16em] text-mist">
+                          {formatDateKey(point.date)}
+                        </p>
+                        <p className="mt-1 font-display text-[13px] font-semibold" style={{ color }}>
+                          {point.pace}
+                        </p>
+                        <p className="mt-0.5 text-[10px] text-mist">
+                          {formatDistanceKm(point.distanceKm)} · {formatNumber(point.durationMinutes)} min
+                        </p>
+                      </div>
+                    );
+                  }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="paceSeconds"
+                  name="Pace"
+                  stroke={color}
+                  strokeWidth={2}
+                  dot={{ r: 2.4, fill: color, strokeWidth: 0 }}
+                  activeDot={{ r: 4, fill: color, stroke: "#080B12", strokeWidth: 2 }}
+                  isAnimationActive={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="mt-1 flex items-center justify-between pl-8 text-[9px] uppercase tracking-[0.12em] text-mist/55">
+            <span className="flex items-center gap-1.5">
+              <span className="h-1.5 w-3 rounded-full" style={{ background: color }} />
+              {type === "run" ? "Running" : "Walking"} pace
+            </span>
+            <span className="normal-case tracking-normal text-mist/40">{data.length} points</span>
+          </div>
+        </>
+      ) : (
+        <div className="mt-3 grid place-items-center rounded-lg border border-dashed border-white/[0.08] bg-white/[0.01] px-4 py-10 text-center">
+          <Gauge className="h-5 w-5 text-mist/30" />
+          <p className="mt-2 text-[11px] text-mist/60">
+            No timed {type === "run" ? "runs" : "walks"} yet. Add a duration when logging.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
