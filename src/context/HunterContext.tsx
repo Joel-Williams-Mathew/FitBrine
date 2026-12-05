@@ -4,11 +4,13 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { RARITIES, getAchievement, type AchievementDef } from "@/domain/achievements";
 import { getRankStage } from "@/domain/ranks";
+import { applyOptimisticWorkout } from "@/domain/optimistic";
 import { formatDistanceKm, isDistanceActivity } from "@/domain/stride";
 import type {
   AppNotification,
@@ -21,7 +23,20 @@ import type {
   WorkoutInput,
 } from "@/domain/types";
 import { totalXp } from "@/domain/xp";
-import { friendlyError, isLocalMode, repository, type RepositoryMode } from "@/data";
+import {
+  RepositoryError,
+  friendlyError,
+  isLocalMode,
+  repository,
+  type RepositoryMode,
+} from "@/data";
+import {
+  enqueueWorkout,
+  readQueue,
+  writeQueue,
+  type QueuedWorkout,
+} from "@/data/offlineQueue";
+import { cacheSnapshot, readCachedSnapshot } from "@/data/snapshotCache";
 import type { PasswordResetResult, SignUpResult } from "@/data/repository";
 import { formatNumber } from "@/lib/utils";
 import { useToast } from "./ToastContext";
@@ -38,6 +53,9 @@ interface HunterContextValue {
   authBusy: boolean;
   busy: boolean;
   loadError: string | null;
+  isOnline: boolean;
+  pendingSyncCount: number;
+  syncing: boolean;
   notifications: AppNotification[];
   unreadCount: number;
   promotion: RankHistoryEntry | null;
@@ -48,6 +66,7 @@ interface HunterContextValue {
   addWorkout: (input: WorkoutInput) => Promise<void>;
   updateWorkout: (id: string, input: WorkoutInput) => Promise<void>;
   deleteWorkout: (id: string) => Promise<void>;
+  syncNow: () => Promise<void>;
   updateProfile: (patch: ProfilePatch) => Promise<void>;
   updateSettings: (patch: SettingsPatch) => Promise<void>;
   uploadAvatar: (file: File) => Promise<void>;
@@ -82,6 +101,21 @@ function describeWorkout(input: WorkoutInput): string {
   } · ${input.exerciseName}`;
 }
 
+/** Replays local queued records over a freshly loaded server snapshot. */
+function withQueuedWorkouts(
+  snapshot: HunterSnapshot,
+  queued: QueuedWorkout[],
+): HunterSnapshot {
+  return queued.reduce(
+    (current, item) =>
+      applyOptimisticWorkout(current, item.input, {
+        id: item.id,
+        createdAt: item.createdAt,
+      }),
+    snapshot,
+  );
+}
+
 export function HunterProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -92,6 +126,19 @@ export function HunterProvider({ children }: { children: ReactNode }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [promotion, setPromotion] = useState<RankHistoryEntry | null>(null);
   const [seenAt, setSeenAt] = useState<string>(readSeenAt);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine,
+  );
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const syncingRef = useRef(false);
+
+  /** Re-apply queued offline records over any snapshot fetched from the server. */
+  const mergeQueue = useCallback((data: HunterSnapshot, userId: string): HunterSnapshot => {
+    const queued = readQueue(userId);
+    setPendingSyncCount(queued.length);
+    return withQueuedWorkouts(data, queued);
+  }, []);
 
   const bootstrap = useCallback(async () => {
     setLoading(true);
@@ -103,9 +150,23 @@ export function HunterProvider({ children }: { children: ReactNode }) {
         setSnapshot(null);
         return;
       }
-      const data = await repository.loadSnapshot();
+      const queued = readQueue(active.user.id);
       setSession(active);
-      setSnapshot(data);
+      setPendingSyncCount(queued.length);
+      try {
+        const data = await repository.loadSnapshot();
+        cacheSnapshot(active.user.id, data);
+        setSnapshot(withQueuedWorkouts(data, queued));
+      } catch (error) {
+        // Offline reopen: fall back to the last authoritative snapshot.
+        const cached = readCachedSnapshot(active.user.id);
+        if (cached) {
+          setSnapshot(withQueuedWorkouts(cached, queued));
+          setLoadError(null);
+        } else {
+          setLoadError(friendlyError(error));
+        }
+      }
     } catch (error) {
       setLoadError(friendlyError(error));
     } finally {
@@ -117,17 +178,22 @@ export function HunterProvider({ children }: { children: ReactNode }) {
     void bootstrap();
   }, [bootstrap]);
 
+  useEffect(() => {
+    if (!session || !snapshot || isLocalMode) return;
+    cacheSnapshot(session.user.id, snapshot);
+  }, [session, snapshot]);
+
   const refresh = useCallback(async () => {
     if (!session) return;
     try {
       const data = await repository.loadSnapshot();
-      setSnapshot(data);
+      setSnapshot(mergeQueue(data, session.user.id));
       setLoadError(null);
     } catch (error) {
       setLoadError(friendlyError(error));
       throw error;
     }
-  }, [session]);
+  }, [mergeQueue, session]);
 
   const announceChanges = useCallback(
     (before: HunterSnapshot | null, next: HunterSnapshot) => {
@@ -206,8 +272,11 @@ export function HunterProvider({ children }: { children: ReactNode }) {
     try {
       const active = await repository.signIn(email, password);
       const data = await repository.loadSnapshot();
+      const queued = readQueue(active.user.id);
+      cacheSnapshot(active.user.id, data);
       setSession(active);
-      setSnapshot(data);
+      setSnapshot(withQueuedWorkouts(data, queued));
+      setPendingSyncCount(queued.length);
       setLoadError(null);
     } finally {
       setAuthBusy(false);
@@ -221,8 +290,11 @@ export function HunterProvider({ children }: { children: ReactNode }) {
         const result = await repository.signUp(input);
         if (result.session) {
           const data = await repository.loadSnapshot();
+          const queued = readQueue(result.session.user.id);
+          cacheSnapshot(result.session.user.id, data);
           setSession(result.session);
-          setSnapshot(data);
+          setSnapshot(withQueuedWorkouts(data, queued));
+          setPendingSyncCount(queued.length);
           setLoadError(null);
         }
         return result;
@@ -241,8 +313,142 @@ export function HunterProvider({ children }: { children: ReactNode }) {
       setSnapshot(null);
       setPromotion(null);
       setLoadError(null);
+      setPendingSyncCount(0);
+      setSyncing(false);
+      syncingRef.current = false;
     }
   }, []);
+
+  const syncNow = useCallback(async () => {
+    if (!session || syncingRef.current) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    const userId = session.user.id;
+    const queued = readQueue(userId);
+    if (queued.length === 0) {
+      setPendingSyncCount(0);
+      return;
+    }
+
+    syncingRef.current = true;
+    setSyncing(true);
+    let synced = 0;
+    const remaining: QueuedWorkout[] = [];
+
+    try {
+      for (const item of queued) {
+        try {
+          await repository.addWorkout(item.input);
+          synced += 1;
+        } catch (error) {
+          // Permanently rejected records must not block the queue forever.
+          if (
+            error instanceof RepositoryError &&
+            (error.code === "DUPLICATE" ||
+              error.code === "VALIDATION" ||
+              error.code === "NOT_FOUND")
+          ) {
+            continue;
+          }
+          remaining.push(item);
+        }
+      }
+
+      try {
+        writeQueue(userId, remaining);
+      } catch {
+        /* Keep the visible count even if storage is unavailable. */
+      }
+      setPendingSyncCount(remaining.length);
+
+      if (synced > 0) {
+        try {
+          const data = await repository.loadSnapshot();
+          cacheSnapshot(userId, data);
+          setSnapshot(withQueuedWorkouts(data, remaining));
+        } catch {
+          // The optimistic snapshot already includes the synced records.
+        }
+        toast({
+          kind: "success",
+          title: "Offline Records Synced",
+          message: `${synced} workout${synced === 1 ? "" : "s"} saved to your record.`,
+        });
+      }
+    } finally {
+      syncingRef.current = false;
+      setSyncing(false);
+    }
+  }, [session, toast]);
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!session || !isOnline || loading) return;
+    void syncNow();
+  }, [session, isOnline, loading, syncNow]);
+
+  const queueOfflineWorkout = useCallback(
+    (input: WorkoutInput) => {
+      if (!session) {
+        throw new RepositoryError("NO_SESSION", "Your session has expired. Sign in again.");
+      }
+      try {
+        const queued = enqueueWorkout(session.user.id, input);
+        setPendingSyncCount((count) => count + 1);
+        setSnapshot((current) =>
+          current
+            ? applyOptimisticWorkout(current, input, {
+                id: queued.id,
+                createdAt: queued.createdAt,
+              })
+            : current,
+        );
+        toast({
+          kind: "system",
+          accent: "#F59E0B",
+          title: "Saved Offline",
+          message: "Queued on this device. It will sync when you reconnect.",
+          duration: 7000,
+        });
+      } catch (error) {
+        toast({
+          kind: "error",
+          title: "Offline Save Failed",
+          message: friendlyError(error),
+        });
+        throw error;
+      }
+    },
+    [session, toast],
+  );
+
+  const commitWorkoutSnapshot = useCallback(
+    (
+      before: HunterSnapshot | null,
+      next: HunterSnapshot,
+      title: string,
+      message: string,
+    ) => {
+      announceChanges(before, next);
+      const gained = totalXp(next.xpRecords) - totalXp(before?.xpRecords ?? []);
+      toast({
+        kind: "success",
+        title,
+        message: `${message}${gained > 0 ? ` · +${formatNumber(gained)} XP` : ""}`,
+      });
+      setSnapshot(session ? mergeQueue(next, session.user.id) : next);
+    },
+    [announceChanges, mergeQueue, session, toast],
+  );
 
   const runWorkoutMutation = useCallback(
     async (
@@ -254,14 +460,7 @@ export function HunterProvider({ children }: { children: ReactNode }) {
       const before = snapshot;
       try {
         const next = await action();
-        announceChanges(before, next);
-        const gained = totalXp(next.xpRecords) - totalXp(before?.xpRecords ?? []);
-        toast({
-          kind: "success",
-          title,
-          message: `${message}${gained > 0 ? ` · +${formatNumber(gained)} XP` : ""}`,
-        });
-        setSnapshot(next);
+        commitWorkoutSnapshot(before, next, title, message);
       } catch (error) {
         toast({
           kind: "error",
@@ -273,40 +472,102 @@ export function HunterProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [announceChanges, snapshot, toast],
+    [commitWorkoutSnapshot, snapshot, toast],
   );
 
   const addWorkout = useCallback(
     async (input: WorkoutInput) => {
-      await runWorkoutMutation(
-        () => repository.addWorkout(input),
-        "Workout Recorded",
-        describeWorkout(input),
-      );
+      if (!session) {
+        throw new RepositoryError("NO_SESSION", "Your session has expired. Sign in again.");
+      }
+      if (!isLocalMode && !isOnline) {
+        queueOfflineWorkout(input);
+        return;
+      }
+
+      setBusy(true);
+      const before = snapshot;
+      try {
+        const next = await repository.addWorkout(input);
+        commitWorkoutSnapshot(before, next, "Workout Recorded", describeWorkout(input));
+      } catch (error) {
+        // Validation, duplicate and auth failures are final. Anything else is
+        // most likely a lost connection, so preserve the record locally.
+        if (error instanceof RepositoryError || isLocalMode) {
+          toast({
+            kind: "error",
+            title: "Record Failed",
+            message: friendlyError(error),
+          });
+          throw error;
+        }
+        queueOfflineWorkout(input);
+      } finally {
+        setBusy(false);
+      }
     },
-    [runWorkoutMutation],
+    [
+      commitWorkoutSnapshot,
+      isOnline,
+      queueOfflineWorkout,
+      session,
+      snapshot,
+      toast,
+    ],
   );
 
   const updateWorkout = useCallback(
     async (id: string, input: WorkoutInput) => {
+      if (id.startsWith("offline_")) {
+        const error = new RepositoryError(
+          "SYNC_PENDING",
+          "This offline record is still waiting to sync. Reconnect and let it sync before editing.",
+        );
+        toast({ kind: "error", title: "Sync Pending", message: error.message });
+        throw error;
+      }
+      if (!isLocalMode && !isOnline) {
+        const error = new RepositoryError(
+          "OFFLINE",
+          "Editing records requires a connection. Your offline workouts will sync first.",
+        );
+        toast({ kind: "error", title: "Connection Required", message: error.message });
+        throw error;
+      }
       await runWorkoutMutation(
         () => repository.updateWorkout(id, input),
         "Record Updated",
         describeWorkout(input),
       );
     },
-    [runWorkoutMutation],
+    [isOnline, runWorkoutMutation, toast],
   );
 
   const deleteWorkout = useCallback(
     async (id: string) => {
+      if (id.startsWith("offline_")) {
+        const error = new RepositoryError(
+          "SYNC_PENDING",
+          "This offline record is still waiting to sync. Reconnect and let it sync before deleting.",
+        );
+        toast({ kind: "error", title: "Sync Pending", message: error.message });
+        throw error;
+      }
+      if (!isLocalMode && !isOnline) {
+        const error = new RepositoryError(
+          "OFFLINE",
+          "Deleting records requires a connection. Your offline workouts will sync first.",
+        );
+        toast({ kind: "error", title: "Connection Required", message: error.message });
+        throw error;
+      }
       await runWorkoutMutation(
         () => repository.deleteWorkout(id),
         "Record Removed",
         "The System has recalculated your lifetime totals.",
       );
     },
-    [runWorkoutMutation],
+    [isOnline, runWorkoutMutation, toast],
   );
 
   const updateProfile = useCallback(
@@ -314,7 +575,7 @@ export function HunterProvider({ children }: { children: ReactNode }) {
       setBusy(true);
       try {
         const next = await repository.updateProfile(patch);
-        setSnapshot(next);
+        setSnapshot(session ? mergeQueue(next, session.user.id) : next);
         toast({ kind: "success", title: "Profile Updated", message: "Hunter records saved." });
       } catch (error) {
         toast({
@@ -327,7 +588,7 @@ export function HunterProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [toast],
+    [mergeQueue, session, toast],
   );
 
   const updateSettings = useCallback(
@@ -335,11 +596,11 @@ export function HunterProvider({ children }: { children: ReactNode }) {
       setBusy(true);
       try {
         const next = await repository.updateSettings(patch);
-        setSnapshot(next);
+        setSnapshot(session ? mergeQueue(next, session.user.id) : next);
         toast({
           kind: "success",
           title: "Preferences Saved",
-          message: "System notification settings updated.",
+          message: "System preferences updated.",
         });
       } catch (error) {
         toast({
@@ -352,7 +613,7 @@ export function HunterProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [toast],
+    [mergeQueue, session, toast],
   );
 
   const uploadAvatar = useCallback(
@@ -361,7 +622,7 @@ export function HunterProvider({ children }: { children: ReactNode }) {
       try {
         const url = await repository.uploadAvatar(file);
         const next = await repository.updateProfile({ avatarUrl: url });
-        setSnapshot(next);
+        setSnapshot(session ? mergeQueue(next, session.user.id) : next);
         toast({ kind: "success", title: "Avatar Updated", message: "New Hunter sigil saved." });
       } catch (error) {
         toast({
@@ -374,7 +635,7 @@ export function HunterProvider({ children }: { children: ReactNode }) {
         setBusy(false);
       }
     },
-    [toast],
+    [mergeQueue, session, toast],
   );
 
   const changePassword = useCallback(
@@ -429,16 +690,20 @@ export function HunterProvider({ children }: { children: ReactNode }) {
     return repository.exportData();
   }, []);
 
-  const importData = useCallback(async (payload: unknown) => {
-    setBusy(true);
-    try {
-      const next = await repository.importData(payload);
-      setSnapshot(next);
-      return next;
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+  const importData = useCallback(
+    async (payload: unknown) => {
+      setBusy(true);
+      try {
+        const next = await repository.importData(payload);
+        const merged = session ? mergeQueue(next, session.user.id) : next;
+        setSnapshot(merged);
+        return merged;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [mergeQueue, session],
+  );
 
   const notifications = useMemo<AppNotification[]>(() => {
     if (!snapshot) return [];
@@ -502,6 +767,9 @@ export function HunterProvider({ children }: { children: ReactNode }) {
     authBusy,
     busy,
     loadError,
+    isOnline,
+    pendingSyncCount,
+    syncing,
     notifications,
     unreadCount,
     promotion,
@@ -512,6 +780,7 @@ export function HunterProvider({ children }: { children: ReactNode }) {
     addWorkout,
     updateWorkout,
     deleteWorkout,
+    syncNow,
     updateProfile,
     updateSettings,
     uploadAvatar,

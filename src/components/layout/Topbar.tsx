@@ -39,6 +39,7 @@ export function Topbar() {
     markNotificationsRead,
     signOut,
     isLocal,
+    isOnline,
   } = useHunter();
   const [menu, setMenu] = useState<Menu>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -79,11 +80,26 @@ export function Topbar() {
 
         <div className="hidden min-w-0 items-center gap-3 lg:flex">
           <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span
+              className={cn(
+                "absolute inline-flex h-full w-full rounded-full opacity-60",
+                isOnline ? "animate-ping bg-emerald-400" : "bg-amber-400",
+              )}
+            />
+            <span
+              className={cn(
+                "relative inline-flex h-1.5 w-1.5 rounded-full",
+                isOnline ? "bg-emerald-400" : "bg-amber-400",
+              )}
+            />
           </span>
-          <p className="font-display text-[9px] font-semibold uppercase tracking-[0.28em] text-mist/60">
-            System Online
+          <p
+            className={cn(
+              "font-display text-[9px] font-semibold uppercase tracking-[0.28em]",
+              isOnline ? "text-mist/60" : "text-amber-300/80",
+            )}
+          >
+            {isOnline ? "System Online" : "System Offline"}
           </p>
           <span className="h-3 w-px bg-white/10" />
           <p className="truncate font-display text-[11px] font-medium uppercase tracking-[0.12em] text-ice/90">

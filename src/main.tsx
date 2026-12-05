@@ -15,6 +15,12 @@ import { ToastProvider } from "@/context/ToastContext";
 const container = document.getElementById("root");
 if (!container) throw new Error("Root container #root was not found.");
 
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  });
+}
+
 createRoot(container).render(
   <StrictMode>
     <BrowserRouter>
