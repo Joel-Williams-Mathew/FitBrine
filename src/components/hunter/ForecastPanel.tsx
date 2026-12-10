@@ -51,14 +51,6 @@ function dateWindowLabel(earliest: string | null, latest: string | null): string
   return `${formatDateKey(earliest)} – ${formatDateKey(latest)}`;
 }
 
-function weeksLabel(weeks: number | null): string {
-  if (weeks === null) return "—";
-  if (weeks < 1) return "< 1 week";
-  if (weeks < 9) return `${Math.ceil(weeks)} weeks`;
-  if (weeks < 52) return `${Math.ceil(weeks / 4.345)} months`;
-  return `${(weeks / 52).toFixed(1)} years`;
-}
-
 export function ForecastPanel({ workouts, stats, targets }: ForecastPanelProps) {
   const report = useMemo(
     () => buildForecastReport(workouts, stats, targets),
@@ -251,8 +243,11 @@ function RankCard({ rank }: { rank: RankForecast }) {
 
       {!rank.possible && !rank.allMet ? (
         <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/[0.05] px-3 py-2 text-[10px] leading-relaxed text-amber-100/80">
-          One requirement has no positive weekly rate yet. Log a few more completed weeks to
-          unlock a date.
+          {binding && binding.historyWeeks < 3
+            ? `${binding.label} has only ${binding.historyWeeks} completed week${
+                binding.historyWeeks === 1 ? "" : "s"
+              } of history. The model needs 3 completed weeks before it can project a date.`
+            : "One requirement has no recent output, so there is no weekly rate to project from. Log that activity for a few weeks to unlock a date."}
         </p>
       ) : null}
     </div>
@@ -298,9 +293,11 @@ function RankMetricRow({ metric }: { metric: RankMetricForecast }) {
               ? "—"
               : metric.projectedDate
                 ? formatDateKey(metric.projectedDate)
-                : metric.stalled
-                  ? weeksLabel(metric.weeks)
-                  : "Need data"}
+                : metric.historyWeeks < 3
+                  ? `Need ${3 - metric.historyWeeks} more wk`
+                  : metric.stalled
+                    ? "No rate yet"
+                    : "Need data"}
           </span>
         </span>
       </div>
