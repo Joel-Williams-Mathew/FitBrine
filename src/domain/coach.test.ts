@@ -7,6 +7,7 @@ import {
   answerLocally,
   buildCoachContext,
   buildCoachPayload,
+  buildCoachSystemPrompt,
   buildWeekSummary,
   compareWeeks,
   detectIntent,
@@ -171,7 +172,10 @@ describe("local answers", () => {
   });
 
   it("falls back gracefully for unknown questions and empty data", () => {
-    expect(answerLocally("hello there", context).text).toContain("I can analyse");
+    const unknown = answerLocally("hello there", context);
+    expect(unknown.intent).toBe("unknown");
+    expect(unknown.needsAi).toBe(true);
+    expect(unknown.text).toContain("needs a live AI model");
 
     const empty = buildCoachContext([], computeStats([]), DEFAULT_WEEKLY_TARGETS, TODAY);
     expect(answerLocally("analyze last week", empty).text).toContain("no recorded sessions");
@@ -199,5 +203,58 @@ describe("redacted AI payload", () => {
     expect(payload.totals.pushups).toBe(180);
     expect(payload.lastWeek.pushups).toBe(50);
     expect(payload.rank.metrics).toHaveLength(3);
+  });
+});
+
+describe("training programming", () => {
+  const context = buildCoachContext([], computeStats([]), DEFAULT_WEEKLY_TARGETS, TODAY);
+
+  it("routes push, pull and leg questions to the programming intent", () => {
+    expect(
+      detectIntent(
+        "i have developed chest muscles so what all workouts should i include in push day",
+      ),
+    ).toBe("programming");
+    expect(detectIntent("design a pull day")).toBe("programming");
+    expect(detectIntent("what should i do on leg day")).toBe("programming");
+  });
+
+  it("answers a push-day question with a concrete template", () => {
+    const answer = answerLocally(
+      "i have developed chest muscles so what all workouts should i include in push day",
+      context,
+    );
+    expect(answer.intent).toBe("programming");
+    expect(answer.text).toContain("Push-day template");
+    expect(answer.text).toContain("Barbell bench press");
+    expect(answer.text).toContain("Overhead triceps extension");
+    expect(answer.text).toContain("not medical advice");
+    expect(answer.needsAi).toBeUndefined();
+  });
+
+  it("falls back to a general split for open routine questions", () => {
+    const answer = answerLocally("give me a workout routine", context);
+    expect(answer.intent).toBe("programming");
+    expect(answer.text).toContain("A simple split");
+  });
+
+  it("flags genuinely unknown questions as needing AI", () => {
+    const answer = answerLocally("explain the offside rule in football", context);
+    expect(answer.intent).toBe("unknown");
+    expect(answer.needsAi).toBe(true);
+    expect(answer.text).toContain("Connect AI");
+  });
+});
+
+describe("AI system prompt", () => {
+  it("states the guardrails and carries only redacted aggregates", () => {
+    const context = buildCoachContext(sampleWorkouts(), computeStats(sampleWorkouts()), TARGETS, TODAY);
+    const prompt = buildCoachSystemPrompt(buildCoachPayload(context));
+
+    expect(prompt).toContain("Never invent numbers");
+    expect(prompt).toContain("not medical advice");
+    expect(prompt).toContain("User data (JSON):");
+    expect(prompt).not.toContain("private note text");
+    expect(prompt).not.toContain("user-secret-id");
   });
 });

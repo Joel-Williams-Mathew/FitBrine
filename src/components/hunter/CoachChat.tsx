@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { Bot, RefreshCw, Send, ShieldCheck, Sparkles, User } from "lucide-react";
+import { Bot, BrainCircuit, RefreshCw, Send, ShieldCheck, Sparkles, User } from "lucide-react";
 import {
   COACH_SUGGESTIONS,
   type CoachContext,
   type CoachMessage,
 } from "@/domain/coach";
-import { askCoach, isAiCoachEnabled, type CoachEngine } from "@/lib/coachClient";
+import {
+  askCoach,
+  isCoachAiConfigured,
+  type CoachAiConfig,
+  type CoachEngine,
+} from "@/lib/coachClient";
+import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 
 interface ChatEntry {
@@ -15,10 +21,17 @@ interface ChatEntry {
   engine?: CoachEngine;
 }
 
+interface CoachChatProps {
+  context: CoachContext;
+  aiConfig: CoachAiConfig | null;
+  onOpenAiSettings: () => void;
+}
+
 const WELCOME =
   "System Assistant online. I read your training record on this device and answer from it.\n\n" +
-  "Ask for a weekly analysis, your rank outlook, load and recovery guidance, or target odds. " +
-  "Pick a prompt below to start.";
+  "Ask for a weekly analysis, your rank outlook, load and recovery guidance, target odds — or " +
+  "for workout programming like \"design a push day\". For open-ended questions, connect an AI " +
+  "model below.";
 
 let messageSequence = 0;
 function nextId(): string {
@@ -26,17 +39,22 @@ function nextId(): string {
   return `coach-${messageSequence}`;
 }
 
-export function CoachChat({ context }: { context: CoachContext }) {
+export function CoachChat({ context, aiConfig, onOpenAiSettings }: CoachChatProps) {
+  const aiConfigured = isCoachAiConfigured(aiConfig);
   const [entries, setEntries] = useState<ChatEntry[]>([
     { id: nextId(), role: "assistant", text: WELCOME },
   ]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>(COACH_SUGGESTIONS);
-  const [engine, setEngine] = useState<CoachEngine | null>(() =>
-    isAiCoachEnabled() ? "ai" : "local",
-  );
+  const [engine, setEngine] = useState<CoachEngine>(aiConfigured ? "ai" : "local");
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [needsAi, setNeedsAi] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setEngine(aiConfigured ? "ai" : "local");
+  }, [aiConfigured]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -57,11 +75,15 @@ export function CoachChat({ context }: { context: CoachContext }) {
     ]);
     setInput("");
     setPending(true);
+    setConnectionError(null);
+    setNeedsAi(false);
 
     try {
-      const reply = await askCoach(question, context, history);
+      const reply = await askCoach(question, context, history, aiConfig);
       setEngine(reply.engine);
       setSuggestions(reply.suggestions);
+      setConnectionError(reply.error ?? null);
+      setNeedsAi(Boolean(reply.needsAi));
       setEntries((current) => [
         ...current,
         {
@@ -90,13 +112,15 @@ export function CoachChat({ context }: { context: CoachContext }) {
     setSuggestions(COACH_SUGGESTIONS);
     setInput("");
     setPending(false);
+    setConnectionError(null);
+    setNeedsAi(false);
   };
 
   return (
     <div className="panel flex flex-col p-3 sm:p-4">
       <div className="panel-inner flex min-h-0 flex-col">
         <div className="flex items-start justify-between gap-2 border-b border-white/[0.06] pb-3">
-          <div>
+          <div className="min-w-0">
             <p className="eyebrow flex items-center gap-2">
               <Sparkles className="h-3 w-3 text-violet" /> System Assistant
             </p>
@@ -116,6 +140,20 @@ export function CoachChat({ context }: { context: CoachContext }) {
               <span className="h-1 w-1 rounded-full bg-current" />
               {engine === "ai" ? "AI online" : "Local engine"}
             </span>
+            <button
+              type="button"
+              onClick={onOpenAiSettings}
+              aria-label="AI connection settings"
+              title={aiConfigured ? "Manage AI connection" : "Connect an AI model"}
+              className={cn(
+                "focus-ring grid h-7 w-7 place-items-center rounded-md border transition",
+                aiConfigured
+                  ? "border-cyan/25 text-cyan/80 hover:border-cyan/50 hover:text-cyan"
+                  : "border-white/[0.07] text-mist/60 hover:border-white/15 hover:text-ice",
+              )}
+            >
+              <BrainCircuit className="h-3.5 w-3.5" />
+            </button>
             <button
               type="button"
               onClick={reset}
@@ -140,6 +178,40 @@ export function CoachChat({ context }: { context: CoachContext }) {
         </div>
 
         <div className="mt-3 space-y-2 border-t border-white/[0.06] pt-3">
+          {connectionError ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-400/25 bg-red-500/10 px-3 py-2">
+              <p className="min-w-0 flex-1 text-[10px] leading-relaxed text-red-300">
+                Connection problem: {connectionError}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={onOpenAiSettings}
+              >
+                Check connection
+              </Button>
+            </div>
+          ) : null}
+
+          {needsAi && !aiConfigured ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet/25 bg-violet/[0.07] px-3 py-2">
+              <p className="min-w-0 flex-1 text-[10px] leading-relaxed text-mist/75">
+                That question needs a live model. Connect an OpenAI, OpenRouter, Gemini or Groq key
+                for open-ended answers.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={onOpenAiSettings}
+              >
+                <BrainCircuit className="h-3.5 w-3.5" />
+                Connect AI
+              </Button>
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap gap-1.5">
             {suggestions.slice(0, 4).map((suggestion) => (
               <button
@@ -171,7 +243,7 @@ export function CoachChat({ context }: { context: CoachContext }) {
                 }
               }}
               rows={1}
-              placeholder="Ask about last week, your rank, load, targets…"
+              placeholder="Ask anything — last week, rank, load, or a workout plan…"
               aria-label="Message the assistant"
               className="focus-ring max-h-28 min-h-[42px] flex-1 resize-none rounded-lg border border-white/[0.08] bg-black/25 px-3 py-2.5 text-[12px] text-ice placeholder:text-mist/35"
             />

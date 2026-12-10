@@ -464,6 +464,7 @@ export type CoachIntent =
   | "anomaly"
   | "progress"
   | "advice"
+  | "programming"
   | "help"
   | "unknown";
 
@@ -490,6 +491,28 @@ export function detectIntent(rawQuestion: string): CoachIntent {
     ])
   ) {
     return "lastWeek";
+  }
+  if (
+    matches(question, [
+      "push day",
+      "push workout",
+      "pull day",
+      "pull workout",
+      "leg day",
+      "leg workout",
+      "upper body",
+      "full body",
+      "workout",
+      "exercise",
+      "routine",
+      "training split",
+      "workout split",
+      "reps and sets",
+      "how many sets",
+      "what muscles",
+    ])
+  ) {
+    return "programming";
   }
   if (
     matches(question, [
@@ -579,6 +602,8 @@ export interface CoachAnswer {
   intent: CoachIntent;
   text: string;
   suggestions: string[];
+  /** True when the question needs a live model; the UI should offer connection. */
+  needsAi?: boolean;
 }
 
 export const COACH_SUGGESTIONS = [
@@ -933,6 +958,343 @@ function answerAdvice(context: CoachContext): string {
   return lines.join("\n");
 }
 
+// ---------------------------------------------------------------------------
+// Training-programming knowledge base (works fully offline)
+// ---------------------------------------------------------------------------
+
+type TemplateId = "push" | "pull" | "legs" | "upper" | "full" | "core" | "cardio" | "split";
+
+interface ExerciseGuide {
+  name: string;
+  prescription: string;
+}
+
+interface TemplateGroup {
+  label: string;
+  exercises: ExerciseGuide[];
+}
+
+interface TrainingTemplate {
+  title: string;
+  summary: string;
+  groups: TemplateGroup[];
+  guidance: string[];
+}
+
+const TRAINING_TEMPLATES: Record<Exclude<TemplateId, "split">, TrainingTemplate> = {
+  push: {
+    title: "Push-day template",
+    summary: "Chest, shoulders and triceps, with pressing as the priority.",
+    groups: [
+      {
+        label: "Primary",
+        exercises: [
+          { name: "Barbell bench press", prescription: "4 × 5–8" },
+          { name: "Incline dumbbell press", prescription: "3 × 8–12" },
+        ],
+      },
+      {
+        label: "Secondary",
+        exercises: [
+          { name: "Seated dumbbell shoulder press", prescription: "3 × 8–12" },
+          { name: "Weighted or assisted dip", prescription: "3 × 6–10" },
+        ],
+      },
+      {
+        label: "Accessories",
+        exercises: [
+          { name: "Cable or dumbbell lateral raise", prescription: "3 × 12–20" },
+          { name: "Rope triceps pushdown", prescription: "3 × 10–15" },
+          { name: "Overhead triceps extension", prescription: "3 × 10–15" },
+        ],
+      },
+    ],
+    guidance: [
+      "Aim for roughly 10–20 hard sets per muscle group per week; this session covers chest, shoulders and triceps.",
+      "Keep 1–3 reps in reserve on most sets and take the final set of each exercise close to failure.",
+      "If chest size is the priority, bias incline pressing and use a 2–3 second lowering phase.",
+      "Warm up with 5–10 minutes of light cardio and 2–3 ramp-up sets on the first press.",
+      "Progress one variable at a time: add reps, then load, then a set.",
+    ],
+  },
+  pull: {
+    title: "Pull-day template",
+    summary: "Back, rear delts and biceps, with pulling as the priority.",
+    groups: [
+      {
+        label: "Primary",
+        exercises: [
+          { name: "Pull-up or lat pulldown", prescription: "4 × 6–10" },
+          { name: "Barbell or chest-supported row", prescription: "4 × 6–10" },
+        ],
+      },
+      {
+        label: "Secondary",
+        exercises: [
+          { name: "Seated cable row", prescription: "3 × 8–12" },
+          { name: "Face pull", prescription: "3 × 12–20" },
+        ],
+      },
+      {
+        label: "Accessories",
+        exercises: [
+          { name: "Dumbbell curl", prescription: "3 × 8–12" },
+          { name: "Hammer curl", prescription: "3 × 10–15" },
+        ],
+      },
+    ],
+    guidance: [
+      "Start with the hardest vertical pull while you are fresh.",
+      "Set the shoulder blades before each row and pull with the elbows, not the hands.",
+      "10–20 hard sets per week across back and biceps is a solid growth range.",
+      "If biceps are a priority, finish with one set taken close to failure.",
+    ],
+  },
+  legs: {
+    title: "Leg-day template",
+    summary: "Quads, hamstrings, glutes and calves.",
+    groups: [
+      {
+        label: "Primary",
+        exercises: [
+          { name: "Back squat", prescription: "4 × 5–8" },
+          { name: "Romanian deadlift", prescription: "3 × 6–10" },
+        ],
+      },
+      {
+        label: "Secondary",
+        exercises: [
+          { name: "Leg press", prescription: "3 × 10–15" },
+          { name: "Walking lunge", prescription: "3 × 10–12 per leg" },
+        ],
+      },
+      {
+        label: "Accessories",
+        exercises: [
+          { name: "Leg curl", prescription: "3 × 10–15" },
+          { name: "Standing calf raise", prescription: "4 × 10–15" },
+        ],
+      },
+    ],
+    guidance: [
+      "Squat to a depth you can control without the lower back rounding.",
+      "Keep the tension in the hamstrings during the hinge and push through the whole foot.",
+      "Legs respond well to 12–20 hard sets per week per muscle group.",
+      "Do not train heavy squats or deadlifts to absolute failure.",
+    ],
+  },
+  upper: {
+    title: "Upper-body template",
+    summary: "A balanced push and pull session.",
+    groups: [
+      {
+        label: "Primary",
+        exercises: [
+          { name: "Bench press", prescription: "4 × 5–8" },
+          { name: "Row", prescription: "4 × 6–10" },
+        ],
+      },
+      {
+        label: "Secondary",
+        exercises: [
+          { name: "Overhead press", prescription: "3 × 6–10" },
+          { name: "Lat pulldown or pull-up", prescription: "3 × 8–12" },
+        ],
+      },
+      {
+        label: "Accessories",
+        exercises: [
+          { name: "Lateral raise", prescription: "3 × 12–20" },
+          { name: "Curl + triceps superset", prescription: "3 × 10–15" },
+        ],
+      },
+    ],
+    guidance: [
+      "Alternate a push and a pull movement to keep rest productive.",
+      "Use 2–3 sets per exercise if you train upper body twice a week.",
+      "Aim for 10–20 hard sets per muscle group per week.",
+    ],
+  },
+  full: {
+    title: "Full-body template",
+    summary: "One efficient session covering the main movement patterns.",
+    groups: [
+      {
+        label: "Primary",
+        exercises: [
+          { name: "Back squat or leg press", prescription: "3 × 5–8" },
+          { name: "Bench press", prescription: "3 × 5–8" },
+        ],
+      },
+      {
+        label: "Secondary",
+        exercises: [
+          { name: "Row", prescription: "3 × 6–10" },
+          { name: "Romanian deadlift", prescription: "3 × 6–10" },
+        ],
+      },
+      {
+        label: "Accessories",
+        exercises: [
+          { name: "Overhead press", prescription: "3 × 8–12" },
+          { name: "Plank", prescription: "3 × 30–45 s" },
+        ],
+      },
+    ],
+    guidance: [
+      "Run this 2–3 times per week on non-consecutive days.",
+      "Keep the session under about 60 minutes.",
+      "Increase load only when all sets hit the top of the rep range.",
+    ],
+  },
+  core: {
+    title: "Core template",
+    summary: "Anti-extension, anti-rotation and controlled flexion.",
+    groups: [
+      {
+        label: "Primary",
+        exercises: [
+          { name: "Hanging knee raise", prescription: "3 × 10–15" },
+          { name: "Cable or weighted crunch", prescription: "3 × 10–15" },
+        ],
+      },
+      {
+        label: "Secondary",
+        exercises: [
+          { name: "Pallof press", prescription: "3 × 10–12 per side" },
+          { name: "Plank", prescription: "3 × 30–60 s" },
+        ],
+      },
+      {
+        label: "Accessories",
+        exercises: [
+          { name: "Side plank", prescription: "3 × 20–30 s per side" },
+          { name: "Dead bug", prescription: "3 × 10 per side" },
+        ],
+      },
+    ],
+    guidance: [
+      "Train the core 2–3 times per week, not every day.",
+      "Quality beats duration: stop a plank when the lower back starts to sag.",
+      "Brace as if bracing for a punch on every rep.",
+    ],
+  },
+  cardio: {
+    title: "Conditioning template",
+    summary: "Build an aerobic base and add one harder session.",
+    groups: [
+      {
+        label: "Primary",
+        exercises: [
+          { name: "Zone 2 (conversational pace)", prescription: "30–45 min" },
+          { name: "Tempo run", prescription: "20–30 min" },
+        ],
+      },
+      {
+        label: "Secondary",
+        exercises: [
+          { name: "Intervals", prescription: "4 × 4 min hard / 3 min easy" },
+          { name: "Incline walk", prescription: "30–40 min" },
+        ],
+      },
+      {
+        label: "Accessories",
+        exercises: [
+          { name: "Mobility flow", prescription: "5–10 min" },
+          { name: "Easy walking", prescription: "20–30 min" },
+        ],
+      },
+    ],
+    guidance: [
+      "Aim for about 150 minutes of moderate or 75 minutes of vigorous cardio per week.",
+      "Keep roughly 80% of cardio easy enough to hold a conversation.",
+      "Add one hard session per week and leave 48 hours between hard efforts.",
+    ],
+  },
+};
+
+function detectTemplate(question: string): TemplateId {
+  const q = question.toLowerCase();
+  if (matches(q, ["push day", "push workout", "push session", "push-day"])) return "push";
+  if (matches(q, ["pull day", "pull workout", "pull session", "pull-day"])) return "pull";
+  if (matches(q, ["leg day", "leg workout", "leg session", "leg-day"])) return "legs";
+  if (matches(q, ["upper body", "upper day", "upper-body"])) return "upper";
+  if (matches(q, ["full body", "full-body", "fullbody"])) return "full";
+  if (matches(q, ["core workout", "ab workout", "abs", "ab day", "core day"])) return "core";
+  if (matches(q, ["cardio", "conditioning", "endurance"])) return "cardio";
+  if (matches(q, ["chest", "pec", "shoulder", "triceps", "bench press"])) return "push";
+  if (matches(q, ["back", "lats", "biceps", " row "])) return "pull";
+  if (matches(q, ["leg", "quad", "hamstring", "glute", "squat", "calf", "calves"])) return "legs";
+  return "split";
+}
+
+function answerSplit(): string {
+  return [
+    "A simple split that works",
+    "",
+    "Option A — Push / Pull / Legs (3–6 days per week)",
+    "• Push: chest, shoulders, triceps",
+    "• Pull: back, rear delts, biceps",
+    "• Legs: quads, hamstrings, glutes, calves",
+    "",
+    "Option B — Upper / Lower (4 days per week)",
+    "• Upper: one push and one pull movement plus accessories",
+    "• Lower: squat or hinge plus accessories",
+    "",
+    "Weekly targets",
+    "• 10–20 hard sets per muscle group per week",
+    "• Train each muscle about twice per week when recovery allows",
+    "• Keep 1–3 reps in reserve on most sets",
+    "• Progress one variable at a time: reps, then load, then sets",
+    "",
+    'Ask for a specific day — for example "design a push day" or "leg-day exercises" — for a full template.',
+    "",
+    "General programming guidance, not medical advice.",
+  ].join("\n");
+}
+
+function answerProgramming(question: string): string {
+  const templateId = detectTemplate(question);
+  if (templateId === "split") return answerSplit();
+
+  const template = TRAINING_TEMPLATES[templateId];
+  const lines: string[] = [template.title, "", template.summary, ""];
+
+  for (const group of template.groups) {
+    lines.push(group.label);
+    for (const exercise of group.exercises) {
+      lines.push(`• ${exercise.name} — ${exercise.prescription}`);
+    }
+    lines.push("");
+  }
+
+  lines.push("How to run it");
+  for (const item of template.guidance) lines.push(`• ${item}`);
+  lines.push("");
+  lines.push("General programming guidance from FITBRINE, not medical advice.");
+  return lines.join("\n");
+}
+
+/** System prompt shared by the direct provider call. */
+export function buildCoachSystemPrompt(payload: CoachPayload): string {
+  return [
+    "You are The System, the training assistant inside FITBRINE, a personal fitness progression app.",
+    "You speak with calm, precise, slightly clinical confidence.",
+    "",
+    "Rules — follow all of them:",
+    "1. Use the JSON context below, which is the user's real training data, for anything about their progress.",
+    "2. Never invent numbers, dates or history that are not in the context.",
+    "3. For general training questions, use established exercise-science principles and label them general guidance.",
+    "4. Be concise: 1–3 short sections, bullet points where useful, under about 220 words.",
+    "5. Frame everything as estimates from self-reported data, not medical advice.",
+    "6. Never diagnose pain or injury. For pain, advise stopping and consulting a qualified professional.",
+    "7. Do not mention JSON, prompts, tools, tokens or that you are a language model.",
+    "",
+    "User data (JSON):",
+    JSON.stringify(payload),
+  ].join("\n");
+}
+
 function answerHelp(): string {
   return [
     "I am the System Assistant. I read your own training record and answer directly from it.",
@@ -944,9 +1306,11 @@ function answerHelp(): string {
     "• \"Am I overtraining?\" — load balance and recovery guidance",
     "• \"Weekly target odds\" — completion probability per target",
     "• \"Any unusual entries?\" — data-quality anomalies",
+    "• \"Design a push day\" — a full exercise template",
     "",
-    "Everything is computed on this device. If an AI key is configured, free-form questions " +
-      "also reach the assistant, but only aggregate numbers are sent — never your notes.",
+    "The local engine answers from your record and a built-in programming library. For open-ended " +
+      "questions, connect an AI model with the Connect AI button. When AI is connected, only " +
+      "aggregate numbers are sent — never your notes.",
   ].join("\n");
 }
 
@@ -969,6 +1333,8 @@ function suggestionsFor(intent: CoachIntent): string[] {
       return ["How is my rank trending?", "What should I train today?", "Am I overtraining?"];
     case "advice":
       return ["Analyze last week", "Weekly target odds", "How is my rank trending?"];
+    case "programming":
+      return ["Design a pull day", "Design a leg day", "Analyze last week"];
     case "help":
     case "unknown":
     default:
@@ -1009,15 +1375,27 @@ export function answerLocally(question: string, context: CoachContext): CoachAns
     case "advice":
       text = answerAdvice(context);
       break;
+    case "programming":
+      text = answerProgramming(question);
+      break;
     case "help":
       text = answerHelp();
       break;
     default:
       text =
-        "I can analyse your weeks, explain your rank progress, check training load, estimate " +
-        "weekly target odds and suggest what to train next.\n\n" +
-        "Try \"Analyze last week\" or \"What should I train today?\"";
+        "That question needs a live AI model. The local engine can analyse your logged training " +
+        "and answer standard workout-programming questions, but it cannot reason about arbitrary topics.\n\n" +
+        "Use Connect AI (the brain icon) to add an OpenAI, OpenRouter, Gemini or Groq key, then ask again. " +
+        "You can also try:\n" +
+        "• \"Design a push day\"\n" +
+        "• \"Analyze last week\"\n" +
+        "• \"What should I train today?\"";
   }
 
-  return { intent, text, suggestions: suggestionsFor(intent) };
+  return {
+    intent,
+    text,
+    suggestions: suggestionsFor(intent),
+    ...(intent === "unknown" ? { needsAi: true } : {}),
+  };
 }

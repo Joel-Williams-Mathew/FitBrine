@@ -198,22 +198,42 @@ https://your-app.vercel.app/reset-password
 ## System Assistant (optional AI)
 
 The **System Assistant** lives at `/coach` (sidebar → *System Assistant*, or the floating button
-on mobile). It answers questions about the user's own training record.
+on mobile). It answers questions about the user's own training record and open training questions.
 
 It has two layers:
 
 1. **Local engine** — deterministic, offline, no API key. Answers weekly analyses, rank outlook,
    load/recovery guidance, target odds, streak questions and anomalies directly from the same
-   models as the Statistics page.
-2. **Optional AI layer** — a Supabase Edge Function that lets a language model answer free-form
-   questions. It receives **only aggregate numbers** (weekly summaries, totals, rank metrics,
-   load, target odds and anomaly summaries). Notes, record ids and user identifiers never leave
-   the browser.
+   models as the Statistics page. It also ships a workout-programming library (push, pull, legs,
+   upper, full body, core, conditioning and general splits) so questions like *"what should I
+   include in push day?"* work without any model.
+2. **Optional AI layer** — a language model for genuinely open-ended questions. It receives **only
+   aggregate numbers** (weekly summaries, totals, rank metrics, load, target odds and anomaly
+   summaries). Notes, record ids and user identifiers never leave the browser.
 
-**The app works without the AI layer.** If the function is not deployed or the call fails, the
-assistant silently falls back to the local engine.
+**The app works without the AI layer.** The assistant uses the local engine whenever no model is
+connected. If a connected model fails, it shows the error and a **Check connection** action rather
+than pretending the local reply came from the model.
 
-### Enable the AI layer
+### Connect a model in the app (fastest)
+
+Click **Connect AI** (the brain icon in the assistant header, or the Brain card) and choose:
+
+| Provider | Default model | Key |
+| --- | --- | --- |
+| OpenRouter | `openai/gpt-4o-mini` | required |
+| OpenAI | `gpt-4o-mini` | required |
+| Google Gemini | `gemini-2.0-flash` | required |
+| Groq | `llama-3.3-70b-versatile` | required |
+| Ollama | `llama3.1` | not required (local) |
+| Custom | any | depends on endpoint |
+
+The base URL and model are editable, and **Test** verifies the connection before saving. The config
+is stored in this browser's local storage (`fitbrine.coach.ai.v1`) and requests go directly from the
+browser to the provider. This is convenient, but a production deployment should prefer the Edge
+Function below so the key never lives in the client.
+
+### Enable the server-side AI layer
 
 ```bash
 supabase functions deploy coach
@@ -225,7 +245,8 @@ supabase secrets set COACH_ALLOWED_ORIGIN=https://your-app.vercel.app
 ```
 
 `COACH_API_URL` accepts any OpenAI-compatible chat-completions endpoint. The function rate-limits
-requests, caps message/context size and never exposes the key to the browser.
+requests, caps message/context size and never exposes the key to the browser. An in-app connection
+takes precedence over the Edge Function when both are available.
 
 To force local-only behaviour in the client, set `VITE_COACH_MODE=local`.
 
