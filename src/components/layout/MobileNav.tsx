@@ -1,11 +1,19 @@
 import { NavLink } from "react-router-dom";
-import { Dumbbell, Gauge, LayoutDashboard, Trophy, User } from "lucide-react";
+import {
+  BarChart3,
+  Dumbbell,
+  Gauge,
+  LayoutDashboard,
+  Trophy,
+  User,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ITEMS = [
   { to: "/dashboard", label: "Home", icon: LayoutDashboard },
   { to: "/workouts", label: "Log", icon: Dumbbell },
   { to: "/rank", label: "Rank", icon: Gauge },
+  { to: "/stats", label: "Stats", icon: BarChart3 },
   { to: "/achievements", label: "Awards", icon: Trophy },
   { to: "/profile", label: "Profile", icon: User },
 ];
@@ -16,7 +24,7 @@ export function MobileNav() {
       className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#060910]/95 backdrop-blur-2xl lg:hidden"
       aria-label="Mobile navigation"
     >
-      <div className="safe-bottom mx-auto grid max-w-lg grid-cols-5">
+      <div className="safe-bottom mx-auto grid max-w-lg grid-cols-6">
         {ITEMS.map((item) => (
           <NavLink
             key={item.to}
