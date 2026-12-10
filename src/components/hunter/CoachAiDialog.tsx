@@ -23,7 +23,7 @@ interface CoachAiDialogProps {
 type TestState = { ok: boolean; message: string } | null;
 
 export function CoachAiDialog({ open, onClose, config, onSave, onClear }: CoachAiDialogProps) {
-  const [provider, setProvider] = useState<CoachProviderId>("openrouter");
+  const [provider, setProvider] = useState<CoachProviderId>("free");
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -34,8 +34,8 @@ export function CoachAiDialog({ open, onClose, config, onSave, onClear }: CoachA
 
   useEffect(() => {
     if (!open) return;
-    const preset = config ? COACH_PROVIDERS[config.provider] : COACH_PROVIDERS.openrouter;
-    setProvider(config?.provider ?? "openrouter");
+    const preset = config ? COACH_PROVIDERS[config.provider] : COACH_PROVIDERS.free;
+    setProvider(config?.provider ?? "free");
     setBaseUrl(config?.baseUrl ?? preset.baseUrl);
     setModel(config?.model ?? preset.model);
     setApiKey(config?.apiKey ?? "");
@@ -124,7 +124,7 @@ export function CoachAiDialog({ open, onClose, config, onSave, onClear }: CoachA
             </Button>
           ) : (
             <span className="text-[10px] text-mist/45">
-              Saved only on this device — never uploaded.
+              Without a saved connection the free model is used automatically.
             </span>
           )}
           <div className="flex items-center gap-2 sm:justify-end">
@@ -152,11 +152,13 @@ export function CoachAiDialog({ open, onClose, config, onSave, onClear }: CoachA
       <div className="space-y-4">
         <div className="rounded-lg border border-violet/20 bg-violet/[0.06] p-3">
           <p className="flex items-center gap-1.5 text-[11px] font-medium text-violet">
-            <KeyRound className="h-3.5 w-3.5" /> Bring your own key
+            <KeyRound className="h-3.5 w-3.5" /> Works out of the box
           </p>
           <p className="mt-1 text-[10px] leading-relaxed text-mist/65">
-            FITBRINE calls the provider directly from your browser. Only aggregate training numbers
-            are sent — never your notes, record ids or personal details.
+            The <strong className="font-semibold text-ice">Free model</strong> needs no key and is
+            used automatically. It can be busy, so add your own key for reliability. Either way,
+            only aggregate training numbers are sent — never your notes, record ids or personal
+            details.
           </p>
         </div>
 

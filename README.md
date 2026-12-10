@@ -53,8 +53,8 @@ playable **Local Hunter Mode** so it runs with zero configuration.
   a live System feed.
 - Statistics: 7 / 30 / 90 / 365-day range tabs, daily volume area chart, 26-week heatmap,
   six-month breakdown, discipline metrics, personal records and lifetime distribution.
-- System Assistant: on-device chat that analyses any week, explains rank outlook, load balance
-  and target odds; optional server-side AI for free-form questions.
+- System Assistant: live AI chat for any training question, grounded in your own stats, with a
+  keyless free model by default, optional bring-your-own-key providers and an offline local engine.
 - Achievements: 31 visible records + 1 sealed record, seven rarities, filters, progress rings
   and detail dossiers.
 - Hunter profile with avatar upload, identity fields and full service record.
@@ -195,32 +195,39 @@ https://your-app.vercel.app/reset-password
 
 ---
 
-## System Assistant (optional AI)
+## System Assistant
 
 The **System Assistant** lives at `/coach` (sidebar → *System Assistant*, or the floating button
 on mobile). It answers questions about the user's own training record and open training questions.
 
-It has two layers:
+It has three layers:
 
-1. **Local engine** — deterministic, offline, no API key. Answers weekly analyses, rank outlook,
-   load/recovery guidance, target odds, streak questions and anomalies directly from the same
-   models as the Statistics page. It also ships a workout-programming library (push, pull, legs,
-   upper, full body, core, conditioning and general splits) so questions like *"what should I
-   include in push day?"* work without any model.
-2. **Optional AI layer** — a language model for genuinely open-ended questions. It receives **only
-   aggregate numbers** (weekly summaries, totals, rank metrics, load, target odds and anomaly
-   summaries). Notes, record ids and user identifiers never leave the browser.
+1. **Free hosted model (default, no key)** — the app automatically uses a keyless hosted model
+   ([Pollinations](https://pollinations.ai)) for every question, so open-ended prompts work out of
+   the box. It retries once when the service is busy. Only **aggregate numbers** are sent: weekly
+   summaries, totals, rank metrics, load, target odds and anomaly summaries. Notes, record ids and
+   personal identifiers never leave the browser.
+2. **Your own key (optional)** — connect OpenRouter, OpenAI, Gemini, Groq, Ollama or any
+   OpenAI-compatible endpoint for higher quality, lower latency and better reliability. A saved
+   connection takes precedence over the free model, and its failures are shown instead of hidden.
+3. **Local engine (fallback)** — deterministic, offline, no network. Answers weekly analyses, rank
+   outlook, load/recovery guidance, target odds, streak questions and anomalies directly from the
+   same models as the Statistics page. It also ships a workout-programming library (push, pull,
+   legs, arms, upper, full body, core, conditioning and general splits), so *"what should I include
+   in push day?"* still works when the network does not.
 
-**The app works without the AI layer.** The assistant uses the local engine whenever no model is
-connected. If a connected model fails, it shows the error and a **Check connection** action rather
-than pretending the local reply came from the model.
+If the free model is unavailable and no key is saved, the assistant falls back to the local engine
+and says so; it never pretends a canned reply came from a model. **Disconnect** turns AI off
+completely (including the free model) until you save a connection again. Setting
+`VITE_COACH_MODE=local` forces the local engine for every deployment.
 
-### Connect a model in the app (fastest)
+### Connection options
 
 Click **Connect AI** (the brain icon in the assistant header, or the Brain card) and choose:
 
 | Provider | Default model | Key |
 | --- | --- | --- |
+| Free model (default) | `openai` | not required |
 | OpenRouter | `openai/gpt-4o-mini` | required |
 | OpenAI | `gpt-4o-mini` | required |
 | Google Gemini | `gemini-2.0-flash` | required |
@@ -228,10 +235,10 @@ Click **Connect AI** (the brain icon in the assistant header, or the Brain card)
 | Ollama | `llama3.1` | not required (local) |
 | Custom | any | depends on endpoint |
 
-The base URL and model are editable, and **Test** verifies the connection before saving. The config
-is stored in this browser's local storage (`fitbrine.coach.ai.v1`) and requests go directly from the
-browser to the provider. This is convenient, but a production deployment should prefer the Edge
-Function below so the key never lives in the client.
+The base URL and model are editable, and **Test** verifies the connection before saving. A saved
+config is stored in this browser's local storage (`fitbrine.coach.ai.v1`) and requests go directly
+from the browser to the provider. This is convenient, but a production deployment should prefer the
+Edge Function below so the key never lives in the client.
 
 ### Enable the server-side AI layer
 

@@ -499,7 +499,21 @@ export function detectIntent(rawQuestion: string): CoachIntent {
       "pull day",
       "pull workout",
       "leg day",
+      "legs day",
       "leg workout",
+      "chest day",
+      "chest workout",
+      "chest session",
+      "shoulder day",
+      "shoulder workout",
+      "arm day",
+      "arms day",
+      "arm workout",
+      "back day",
+      "back workout",
+      "abs day",
+      "abs workout",
+      "ab workout",
       "upper body",
       "full body",
       "workout",
@@ -962,7 +976,16 @@ function answerAdvice(context: CoachContext): string {
 // Training-programming knowledge base (works fully offline)
 // ---------------------------------------------------------------------------
 
-type TemplateId = "push" | "pull" | "legs" | "upper" | "full" | "core" | "cardio" | "split";
+type TemplateId =
+  | "push"
+  | "pull"
+  | "legs"
+  | "upper"
+  | "full"
+  | "core"
+  | "arms"
+  | "cardio"
+  | "split";
 
 interface ExerciseGuide {
   name: string;
@@ -1179,6 +1202,40 @@ const TRAINING_TEMPLATES: Record<Exclude<TemplateId, "split">, TrainingTemplate>
       "Brace as if bracing for a punch on every rep.",
     ],
   },
+  arms: {
+    title: "Arm-day template",
+    summary: "Direct biceps, triceps and forearm work.",
+    groups: [
+      {
+        label: "Primary",
+        exercises: [
+          { name: "Barbell or EZ-bar curl", prescription: "4 × 8–12" },
+          { name: "Close-grip bench or dip", prescription: "4 × 6–10" },
+        ],
+      },
+      {
+        label: "Secondary",
+        exercises: [
+          { name: "Incline dumbbell curl", prescription: "3 × 10–15" },
+          { name: "Overhead cable triceps extension", prescription: "3 × 10–15" },
+        ],
+      },
+      {
+        label: "Accessories",
+        exercises: [
+          { name: "Hammer curl", prescription: "3 × 10–15" },
+          { name: "Rope pushdown", prescription: "3 × 12–20" },
+          { name: "Wrist curl or farmer carry", prescription: "2–3 sets" },
+        ],
+      },
+    ],
+    guidance: [
+      "Arms already receive indirect work from pressing and pulling; add 4–8 direct sets per muscle per week.",
+      "Keep the elbows still on curls and let the triceps extend fully on overhead work.",
+      "If elbows ache, reduce load and use higher reps rather than pushing through sharp pain.",
+      "Finish the last set of each exercise close to failure, but not on every set.",
+    ],
+  },
   cardio: {
     title: "Conditioning template",
     summary: "Build an aerobic base and add one harder session.",
@@ -1221,6 +1278,7 @@ function detectTemplate(question: string): TemplateId {
   if (matches(q, ["upper body", "upper day", "upper-body"])) return "upper";
   if (matches(q, ["full body", "full-body", "fullbody"])) return "full";
   if (matches(q, ["core workout", "ab workout", "abs", "ab day", "core day"])) return "core";
+  if (matches(q, ["arm day", "arms day", "arm workout", "arms workout", "arms"])) return "arms";
   if (matches(q, ["cardio", "conditioning", "endurance"])) return "cardio";
   if (matches(q, ["chest", "pec", "shoulder", "triceps", "bench press"])) return "push";
   if (matches(q, ["back", "lats", "biceps", " row "])) return "pull";
@@ -1383,10 +1441,10 @@ export function answerLocally(question: string, context: CoachContext): CoachAns
       break;
     default:
       text =
-        "That question needs a live AI model. The local engine can analyse your logged training " +
+        "I couldn't reach a live model just now. The local engine can analyse your logged training " +
         "and answer standard workout-programming questions, but it cannot reason about arbitrary topics.\n\n" +
-        "Use Connect AI (the brain icon) to add an OpenAI, OpenRouter, Gemini or Groq key, then ask again. " +
-        "You can also try:\n" +
+        "Try again in a moment. If it keeps failing, open Connect AI (the brain icon) and add your " +
+        "own OpenAI, OpenRouter, Gemini or Groq key for a reliable connection. You can also try:\n" +
         "• \"Design a push day\"\n" +
         "• \"Analyze last week\"\n" +
         "• \"What should I train today?\"";

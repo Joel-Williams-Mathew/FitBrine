@@ -17,6 +17,7 @@ import {
   COACH_PROVIDERS,
   clearCoachAiConfig,
   isCoachAiConfigured,
+  isCoachAiDisabled,
   readCoachAiConfig,
   saveCoachAiConfig,
   type CoachAiConfig,
@@ -31,7 +32,7 @@ import { CoachAiDialog } from "@/components/hunter/CoachAiDialog";
 const CAPABILITIES = [
   { icon: BarChart3, label: "Weekly analysis", detail: "Full breakdown of any week, plus week-over-week change." },
   { icon: TrendingUp, label: "Rank outlook", detail: "Requirements, weekly rate and projected promotion." },
-  { icon: Dumbbell, label: "Workout programming", detail: "Push, pull, legs and full-body templates on demand." },
+  { icon: Dumbbell, label: "Workout programming", detail: "Push, pull, legs, arms and full-body templates." },
   { icon: Gauge, label: "Load & recovery", detail: "Acute:chronic balance and when to ease off." },
   { icon: Target, label: "Target odds", detail: "Completion probability for each weekly target." },
   { icon: Activity, label: "Data checks", detail: "Unusual entries and consistency signals." },
@@ -40,6 +41,7 @@ const CAPABILITIES = [
 export function CoachPage() {
   const { snapshot } = useHunter();
   const [aiConfig, setAiConfig] = useState<CoachAiConfig | null>(() => readCoachAiConfig());
+  const [aiDisabled, setAiDisabled] = useState<boolean>(() => isCoachAiDisabled());
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
 
   const context = useMemo(
@@ -58,16 +60,30 @@ export function CoachPage() {
 
   const { progress, report, stats, lastWeek } = context;
   const aiConfigured = isCoachAiConfigured(aiConfig);
-  const providerLabel = aiConfig ? COACH_PROVIDERS[aiConfig.provider].label : null;
+  const aiEnabled = !aiDisabled;
+  const providerLabel = aiConfig
+    ? aiConfig.provider === "free"
+      ? "Free model"
+      : COACH_PROVIDERS[aiConfig.provider].label
+    : null;
+  const connectionLabel = aiConfigured
+    ? providerLabel === "Free model"
+      ? "Free model connected"
+      : "AI connected"
+    : aiDisabled
+      ? "AI off · local only"
+      : "Free model on standby";
 
   const handleSaveAi = (config: CoachAiConfig) => {
     saveCoachAiConfig(config);
     setAiConfig(config);
+    setAiDisabled(false);
   };
 
   const handleClearAi = () => {
     clearCoachAiConfig();
     setAiConfig(null);
+    setAiDisabled(true);
   };
 
   return (
@@ -75,13 +91,14 @@ export function CoachPage() {
       <PageHeader
         eyebrow="System Intelligence"
         title="System Assistant"
-        description="An assistant grounded in your own training record. Ask for a weekly analysis, guidance, rank outlook, load advice or workout programming. Connect an AI model for open-ended questions; the local engine always works."
+        description="Ask anything about your training. A free hosted model answers by default, grounded in your own stats, with your own API key optional for higher quality. The local engine keeps working offline."
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <CoachChat
           context={context}
           aiConfig={aiConfig}
+          aiEnabled={aiEnabled}
           onOpenAiSettings={() => setAiDialogOpen(true)}
         />
 
@@ -94,33 +111,35 @@ export function CoachPage() {
               <div className="mt-2 flex items-center justify-between gap-2">
                 <span
                   className={
-                    aiConfigured
+                    aiEnabled
                       ? "inline-flex items-center gap-1.5 rounded-full border border-cyan/30 bg-cyan/[0.08] px-2.5 py-1 text-[10px] font-semibold text-cyan"
                       : "inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] font-semibold text-mist/65"
                   }
                 >
-                  {aiConfigured ? (
+                  {aiEnabled ? (
                     <span className="h-1.5 w-1.5 rounded-full bg-current" />
                   ) : (
                     <WifiOff className="h-3 w-3" />
                   )}
-                  {aiConfigured ? "AI connected" : "Local engine only"}
+                  {connectionLabel}
                 </span>
               </div>
               <p className="mt-2 text-[10px] leading-relaxed text-mist/55">
                 {aiConfigured && providerLabel
-                  ? `${providerLabel} · ${aiConfig?.model}. Open-ended questions reach your model directly; only aggregate numbers are sent.`
-                  : "Connect a provider key to answer open-ended questions. The local engine still analyses your data and builds workout plans offline."}
+                  ? `${providerLabel}${aiConfig?.model ? ` · ${aiConfig.model}` : ""}. Open-ended questions reach your model directly; only aggregate numbers are sent.`
+                  : aiDisabled
+                    ? "AI is turned off. The local engine still analyses your data and builds workout plans offline."
+                    : "The free hosted model is used automatically with no key. Connect your own key for higher quality and reliability."}
               </p>
               <Button
                 type="button"
                 size="sm"
-                variant={aiConfigured ? "secondary" : "outline"}
+                variant={aiEnabled ? "secondary" : "outline"}
                 onClick={() => setAiDialogOpen(true)}
                 className="mt-3 w-full"
               >
                 <Plug className="h-3.5 w-3.5" />
-                {aiConfigured ? "Manage connection" : "Connect AI"}
+                {aiConfigured ? "Manage connection" : aiDisabled ? "Turn AI on" : "AI settings"}
               </Button>
             </div>
           </div>

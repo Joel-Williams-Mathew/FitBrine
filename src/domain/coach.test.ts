@@ -175,7 +175,7 @@ describe("local answers", () => {
     const unknown = answerLocally("hello there", context);
     expect(unknown.intent).toBe("unknown");
     expect(unknown.needsAi).toBe(true);
-    expect(unknown.text).toContain("needs a live AI model");
+    expect(unknown.text).toContain("couldn't reach a live model");
 
     const empty = buildCoachContext([], computeStats([]), DEFAULT_WEEKLY_TARGETS, TODAY);
     expect(answerLocally("analyze last week", empty).text).toContain("no recorded sessions");
@@ -217,6 +217,8 @@ describe("training programming", () => {
     ).toBe("programming");
     expect(detectIntent("design a pull day")).toBe("programming");
     expect(detectIntent("what should i do on leg day")).toBe("programming");
+    expect(detectIntent("what will i do for my chest day")).toBe("programming");
+    expect(detectIntent("give me an arm day")).toBe("programming");
   });
 
   it("answers a push-day question with a concrete template", () => {
@@ -230,6 +232,19 @@ describe("training programming", () => {
     expect(answer.text).toContain("Overhead triceps extension");
     expect(answer.text).toContain("not medical advice");
     expect(answer.needsAi).toBeUndefined();
+  });
+
+  it("answers a chest-day question even without the word push", () => {
+    const answer = answerLocally("what will i do for my chest day", context);
+    expect(answer.intent).toBe("programming");
+    expect(answer.text).toContain("Push-day template");
+    expect(answer.text).toContain("Incline dumbbell press");
+  });
+
+  it("answers an arm-day question", () => {
+    const answer = answerLocally("give me an arm day", context);
+    expect(answer.intent).toBe("programming");
+    expect(answer.text).toContain("Arm-day template");
   });
 
   it("falls back to a general split for open routine questions", () => {

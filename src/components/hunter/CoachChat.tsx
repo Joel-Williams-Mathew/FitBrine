@@ -24,14 +24,15 @@ interface ChatEntry {
 interface CoachChatProps {
   context: CoachContext;
   aiConfig: CoachAiConfig | null;
+  aiEnabled: boolean;
   onOpenAiSettings: () => void;
 }
 
 const WELCOME =
   "System Assistant online. I read your training record on this device and answer from it.\n\n" +
-  "Ask for a weekly analysis, your rank outlook, load and recovery guidance, target odds — or " +
-  "for workout programming like \"design a push day\". For open-ended questions, connect an AI " +
-  "model below.";
+  "A free hosted model is connected with no setup, so you can ask anything — last week's analysis, " +
+  "rank outlook, load advice, or something like \"what should I do for my chest day?\". Connect " +
+  "your own key for higher quality and reliability.";
 
 let messageSequence = 0;
 function nextId(): string {
@@ -39,7 +40,7 @@ function nextId(): string {
   return `coach-${messageSequence}`;
 }
 
-export function CoachChat({ context, aiConfig, onOpenAiSettings }: CoachChatProps) {
+export function CoachChat({ context, aiConfig, aiEnabled, onOpenAiSettings }: CoachChatProps) {
   const aiConfigured = isCoachAiConfigured(aiConfig);
   const [entries, setEntries] = useState<ChatEntry[]>([
     { id: nextId(), role: "assistant", text: WELCOME },
@@ -47,14 +48,14 @@ export function CoachChat({ context, aiConfig, onOpenAiSettings }: CoachChatProp
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>(COACH_SUGGESTIONS);
-  const [engine, setEngine] = useState<CoachEngine>(aiConfigured ? "ai" : "local");
+  const [engine, setEngine] = useState<CoachEngine | null>(null);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [needsAi, setNeedsAi] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setEngine(aiConfigured ? "ai" : "local");
-  }, [aiConfigured]);
+    setEngine(null);
+  }, [aiConfig, aiEnabled]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -116,6 +117,18 @@ export function CoachChat({ context, aiConfig, onOpenAiSettings }: CoachChatProp
     setNeedsAi(false);
   };
 
+  const badgeLabel =
+    engine === "ai"
+      ? "AI online"
+      : engine === "local"
+        ? "Local engine"
+        : aiEnabled
+          ? aiConfigured
+            ? "AI ready"
+            : "Free model"
+          : "Local engine";
+  const live = engine === "ai" || (engine === null && aiEnabled);
+
   return (
     <div className="panel flex flex-col p-3 sm:p-4">
       <div className="panel-inner flex min-h-0 flex-col">
@@ -132,13 +145,13 @@ export function CoachChat({ context, aiConfig, onOpenAiSettings }: CoachChatProp
             <span
               className={cn(
                 "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[8px] font-semibold uppercase tracking-[0.1em]",
-                engine === "ai"
+                live
                   ? "border-cyan/30 bg-cyan/[0.08] text-cyan"
                   : "border-white/10 bg-white/[0.03] text-mist/60",
               )}
             >
               <span className="h-1 w-1 rounded-full bg-current" />
-              {engine === "ai" ? "AI online" : "Local engine"}
+              {badgeLabel}
             </span>
             <button
               type="button"
@@ -197,8 +210,8 @@ export function CoachChat({ context, aiConfig, onOpenAiSettings }: CoachChatProp
           {needsAi && !aiConfigured ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet/25 bg-violet/[0.07] px-3 py-2">
               <p className="min-w-0 flex-1 text-[10px] leading-relaxed text-mist/75">
-                That question needs a live model. Connect an OpenAI, OpenRouter, Gemini or Groq key
-                for open-ended answers.
+                I couldn't reach a live model. Connect your own OpenAI, OpenRouter, Gemini or Groq
+                key for a reliable connection, or try again in a moment.
               </p>
               <Button
                 type="button"
