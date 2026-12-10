@@ -47,6 +47,7 @@ import { StatCard } from "@/components/ui/StatCard";
 import { ProgressRing } from "@/components/ui/ProgressRing";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ForecastPanel } from "@/components/hunter/ForecastPanel";
 import { BarChart3 } from "lucide-react";
 
 const RANGES = [
@@ -210,7 +211,7 @@ export function StatisticsPage() {
       <PageHeader
         eyebrow="Combat Analytics"
         title="Statistics"
-        description="Lifetime output, streaks and consistency. Every figure is derived from your manual training records and recalculates the instant a record is added, edited or removed."
+        description="Lifetime output, streaks, consistency and on-device forecasts. Every figure is derived from your manual training records and recalculates the instant a record is added, edited or removed."
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -261,6 +262,12 @@ export function StatisticsPage() {
           footer="Most active days in one month"
         />
       </div>
+
+      <ForecastPanel
+        workouts={snapshot.workouts}
+        stats={snapshot.stats}
+        targets={snapshot.settings.weeklyTargets}
+      />
 
       <div className="panel p-4 sm:p-5">
         <div className="panel-inner">
