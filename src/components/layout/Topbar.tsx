@@ -20,6 +20,7 @@ import { Avatar } from "@/components/ui/Avatar";
 
 const PAGE_TITLES: Record<string, string> = {
   "/dashboard": "Hunter Dashboard",
+  "/coach": "System Assistant",
   "/workouts": "Workout Log",
   "/rank": "Rank Progress",
   "/achievements": "Achievements",

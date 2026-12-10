@@ -53,6 +53,8 @@ playable **Local Hunter Mode** so it runs with zero configuration.
   a live System feed.
 - Statistics: 7 / 30 / 90 / 365-day range tabs, daily volume area chart, 26-week heatmap,
   six-month breakdown, discipline metrics, personal records and lifetime distribution.
+- System Assistant: on-device chat that analyses any week, explains rank outlook, load balance
+  and target odds; optional server-side AI for free-form questions.
 - Achievements: 31 visible records + 1 sealed record, seven rarities, filters, progress rings
   and detail dossiers.
 - Hunter profile with avatar upload, identity fields and full service record.
@@ -190,6 +192,42 @@ Add your production domain and recovery URL to Supabase **Redirect URLs**, for e
 https://your-app.vercel.app/**
 https://your-app.vercel.app/reset-password
 ```
+
+---
+
+## System Assistant (optional AI)
+
+The **System Assistant** lives at `/coach` (sidebar → *System Assistant*, or the floating button
+on mobile). It answers questions about the user's own training record.
+
+It has two layers:
+
+1. **Local engine** — deterministic, offline, no API key. Answers weekly analyses, rank outlook,
+   load/recovery guidance, target odds, streak questions and anomalies directly from the same
+   models as the Statistics page.
+2. **Optional AI layer** — a Supabase Edge Function that lets a language model answer free-form
+   questions. It receives **only aggregate numbers** (weekly summaries, totals, rank metrics,
+   load, target odds and anomaly summaries). Notes, record ids and user identifiers never leave
+   the browser.
+
+**The app works without the AI layer.** If the function is not deployed or the call fails, the
+assistant silently falls back to the local engine.
+
+### Enable the AI layer
+
+```bash
+supabase functions deploy coach
+supabase secrets set COACH_API_KEY=your-provider-key
+# optional:
+supabase secrets set COACH_MODEL=gpt-4o-mini
+supabase secrets set COACH_API_URL=https://api.openai.com/v1/chat/completions
+supabase secrets set COACH_ALLOWED_ORIGIN=https://your-app.vercel.app
+```
+
+`COACH_API_URL` accepts any OpenAI-compatible chat-completions endpoint. The function rate-limits
+requests, caps message/context size and never exposes the key to the browser.
+
+To force local-only behaviour in the client, set `VITE_COACH_MODE=local`.
 
 ---
 

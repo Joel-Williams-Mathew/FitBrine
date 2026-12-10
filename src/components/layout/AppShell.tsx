@@ -2,6 +2,7 @@ import { Outlet } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { MobileNav } from "./MobileNav";
+import { AssistantFab } from "./AssistantFab";
 import { RankPromotionOverlay } from "@/components/hunter/RankPromotionOverlay";
 import { OfflineBanner } from "@/components/system/OfflineBanner";
 import { PwaInstallPrompt } from "@/components/system/PwaInstallPrompt";
@@ -18,6 +19,7 @@ export function AppShell() {
         </main>
       </div>
       <MobileNav />
+      <AssistantFab />
       <RankPromotionOverlay />
       <PwaInstallPrompt />
     </div>

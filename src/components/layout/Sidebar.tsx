@@ -5,6 +5,7 @@ import {
   Gauge,
   LayoutDashboard,
   Settings,
+  Sparkles,
   Trophy,
   User,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import { Avatar } from "@/components/ui/Avatar";
 
 const NAV_ITEMS = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/coach", label: "System Assistant", icon: Sparkles },
   { to: "/workouts", label: "Workout Log", icon: Dumbbell },
   { to: "/rank", label: "Rank Progress", icon: Gauge },
   { to: "/achievements", label: "Achievements", icon: Trophy },

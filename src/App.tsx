@@ -12,6 +12,9 @@ import { LandingPage } from "@/pages/LandingPage";
 const AchievementsPage = lazy(() =>
   import("@/pages/AchievementsPage").then((module) => ({ default: module.AchievementsPage })),
 );
+const CoachPage = lazy(() =>
+  import("@/pages/CoachPage").then((module) => ({ default: module.CoachPage })),
+);
 const DashboardPage = lazy(() =>
   import("@/pages/DashboardPage").then((module) => ({ default: module.DashboardPage })),
 );
@@ -73,6 +76,7 @@ export function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppShell />}>
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/coach" element={<CoachPage />} />
               <Route path="/workouts" element={<WorkoutsPage />} />
               <Route path="/rank" element={<RankProgressPage />} />
               <Route path="/achievements" element={<AchievementsPage />} />
